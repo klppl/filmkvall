@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -98,7 +99,7 @@ func TestLandingIsForPlayers(t *testing.T) {
 		t.Fatal("footer: /om and the TMDB line")
 	}
 	// The scratch card has a keyboard route and a live region.
-	if !strings.Contains(page, `<button type="button" class="ds-btn ds-auto">Skrapa åt mig</button>`) || !strings.Contains(page, `role="status"`) {
+	if !strings.Contains(page, `<button type="button" class="ds-btn ds-auto" hidden>Skrapa åt mig</button>`) || !strings.Contains(page, `role="status"`) {
 		t.Fatal("scratch needs Skrapa åt mig and a live region")
 	}
 	// Every poster the page shows is on the allowlist.
@@ -185,5 +186,30 @@ func TestLandingInviteRateLimited(t *testing.T) {
 	}
 	if r, page := get(t, c, ts.URL+"/?inbjudan="+tok); r.StatusCode != http.StatusOK || strings.Contains(page, "Tillbaka till inbjudan") {
 		t.Fatal("blocked clients get the plain landing")
+	}
+}
+
+// The invite token must not leak as a referrer: the header and the page's
+// <meta name="referrer"> (which overrides the header once parsed) agree.
+func TestInviteReferrerPolicy(t *testing.T) {
+	ts, _ := newTestAppCfg(t, withSignup(config.SignupOpen))
+	a := login(t, ts, "1")
+	tok := inviteToken(t, a, ts.URL, createBoard(t, a, ts.URL, "Fredag"))
+	const meta = `<meta name="referrer" content="%s">`
+	for _, tc := range []struct{ path, want string }{
+		{"/?inbjudan=" + tok, "no-referrer"},
+		{"/?inbjudan=", "no-referrer"},
+		{"/?inbjudan=" + strings.Repeat("x", 43), "no-referrer"},
+		{"/inbjudan/" + tok, "no-referrer"},
+		{"/inbjudan/" + strings.Repeat("y", 43), "no-referrer"},
+		{"/", "same-origin"},
+	} {
+		r, page := get(t, client(t), ts.URL+tc.path)
+		if got := r.Header.Get("Referrer-Policy"); got != tc.want {
+			t.Errorf("%s: header %q, want %q", tc.path, got, tc.want)
+		}
+		if !strings.Contains(page, fmt.Sprintf(meta, tc.want)) || strings.Count(page, `name="referrer"`) != 1 {
+			t.Errorf("%s: meta referrer must be exactly %q", tc.path, tc.want)
+		}
 	}
 }

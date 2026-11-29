@@ -246,7 +246,7 @@ func (m *magicLinkMethod) landing(w http.ResponseWriter, r *http.Request) {
 		title = "Bekräfta mejladress"
 	}
 	m.s.render(w, http.StatusOK, "magiclink", map[string]any{
-		"Title": title, "BodyClass": "is-auth", "Action": magicLinkPath + token, "ReferrerOrigin": true,
+		"Title": title, "BodyClass": "is-auth", "Action": magicLinkPath + token,
 	})
 }
 

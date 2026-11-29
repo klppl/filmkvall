@@ -114,19 +114,26 @@
       let revealed = null;   // {film, poster_large}
       let revealing = null;  // promise
       let done = false;
+      let closed = false;    // the sheet was closed (a reveal may still be in flight)
+      let scratcher = null;
       const img = h("img", { alt: "" });
       const canvas = h("canvas", { "aria-hidden": "true" });
       const card = h("div.scratch-card", h("div.scratch-loading", "Skrapa"), img, canvas);
       const hint = h("p.scratch-hint", "Skrapa med fingret eller musen.");
       const after = h("div", { style: "display:grid;gap:10px;width:100%" });
       const all = h("button.btn-quiet", { type: "button" }, "Skrapa fram allt direkt");
-      const s = sheet({ cls: "scratch", label: "Skrapa bricka " + tile.n, onClose: () => { if (revealed) reload(); } });
+      const s = sheet({ cls: "scratch", label: "Skrapa bricka " + tile.n, onClose: () => {
+        closed = true;
+        if (scratcher) scratcher.stop();
+        if (revealed) reload(); // a reveal still in flight reloads when it lands
+      } });
       s.body.append(h("div.scratch-wrap", card, hint, after, all));
 
       function startReveal() {
         if (!revealing) {
           revealing = api("POST", bapi("/board/tiles/" + tile.id + "/reveal")).then((r) => {
             revealed = r;
+            if (closed) reload();
             img.src = r.poster_large || r.film.poster || "";
             if (!img.src) card.querySelector(".scratch-loading").textContent = r.film.title;
             return r;
@@ -153,14 +160,23 @@
           h("button.btn", { type: "button", onclick: () => { s.close(); openDetail({ tile: tile.id }); } }, "Visa detaljer"));
       }
 
-      all.addEventListener("click", () => { startReveal().catch(() => {}); finish(); });
+      // Both routes end the same scratcher, so strokes and haptics stop and
+      // a captured pointer is released however the card was revealed.
+      all.addEventListener("click", () => {
+        startReveal().catch(() => {});
+        if (scratcher) scratcher.finish(); else finish();
+      });
 
       requestAnimationFrame(() => {
-        window.FKScratch.create(canvas, {
+        scratcher = window.FKScratch && window.FKScratch.create(canvas, {
           icon: tile.icon, n: tile.n,
           onStart: () => startReveal().catch(() => {}),
           onDone: finish,
         });
+        if (!scratcher) { // no canvas: the direct reveal button is the way
+          canvas.remove();
+          hint.textContent = "Tryck på knappen för att se filmen.";
+        }
       });
     }
 

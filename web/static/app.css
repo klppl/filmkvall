@@ -557,7 +557,7 @@ body.is-landing .page { max-width: none; padding: 0; }
 .lp-bar .lp-login:hover { border-color: var(--foil-lo); color: var(--foil-hi); }
 .lp-bar .lp-join { color: #1a140c; background: var(--foil-grad); background-size: 200% 100%; padding: 10px 18px; border-radius: 999px; font-weight: 600; transition: background-position .5s var(--ease-out); }
 .lp-bar .lp-join:hover { color: #1a140c; background-position: 100% 0; }
-@media (max-width: 720px) { .lp-bar .lp-wide { display: none; } }
+@media (max-width: 719.98px) { .lp-bar .lp-wide { display: none; } }
 
 /* Buttons: dark pills on the foil ticket, foil pills on the dark sticky bar. */
 .lp-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 28px; border-radius: 999px; background: #15120e; color: var(--foil-hi); text-decoration: none; font: 800 19px/1 var(--display); letter-spacing: .14em; text-transform: uppercase; box-shadow: 0 8px 22px -10px rgba(0,0,0,.7); transition: transform .15s var(--ease-out), box-shadow .15s var(--ease-out), background-color .15s; }
@@ -721,6 +721,8 @@ body.is-landing .page { max-width: none; padding: 0; }
   opacity: clamp(0, calc(var(--lift) * 40), 1);
   box-shadow: 0 calc(8px + var(--lift) * 26px) calc(14px + var(--lift) * 40px) -14px rgba(0,0,0,.95), 0 0 0 1px var(--ink-4); }
 .ds-card img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 14px; }
+.ds-card.is-static::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: 14px; background: var(--foil-grad); background-size: 160% 160%; transition: opacity .3s var(--ease-out); }
+.ds-card.is-static.is-done::before { opacity: 0; }
 .ds-card canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 14px; touch-action: none; cursor: crosshair; pointer-events: none; }
 .stub-peak.is-live .ds-card canvas { pointer-events: auto; }
 .ds-card.is-done canvas { animation: foil-away .3s var(--ease-out) forwards; pointer-events: none !important; }
@@ -733,7 +735,7 @@ body.is-landing .page { max-width: none; padding: 0; }
 .ds-stamp small { display: block; margin-bottom: 3px; font: 700 10px/1 var(--text); letter-spacing: .22em; }
 .ds-card.is-done .ds-stamp { animation: lp-stamp .42s .28s cubic-bezier(.3, 1.4, .5, 1) both; }
 @keyframes lp-stamp { 0% { opacity: 0; transform: translateX(-50%) rotate(-5deg) scale(1.15); box-shadow: 0 26px 30px -6px rgba(0,0,0,.6), inset 0 0 0 1.5px rgba(26,20,12,.35); } 60% { opacity: 1; transform: translateX(-50%) rotate(-5deg) scale(.98); box-shadow: 0 2px 3px -1px rgba(0,0,0,.95), inset 0 0 0 1.5px rgba(26,20,12,.35); } 100% { opacity: 1; transform: translateX(-50%) rotate(-5deg) scale(1); } }
-.ds-ui { min-height: 58px; display: grid; justify-items: center; align-content: start; gap: 8px; opacity: clamp(0, calc(var(--lift) * 5 - 4), 1); }
+.ds-ui { min-height: 84px; display: grid; justify-items: center; align-content: start; gap: 8px; opacity: clamp(0, calc(var(--lift) * 5 - 4), 1); }
 .ds-hint { margin: 0; font: 800 15px/1 var(--display); letter-spacing: .18em; text-transform: uppercase; color: var(--foil-hi); }
 .ds-btn { min-height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--ink-4); background: transparent; color: var(--cream); font: 600 15px/1 var(--text); cursor: pointer; transition: border-color .15s, color .15s; }
 .ds-btn:hover { border-color: var(--foil-lo); color: var(--foil-hi); }
@@ -812,7 +814,7 @@ body.is-landing .page { max-width: none; padding: 0; }
   .roll-stage { grid-template-columns: 22px minmax(0, 1fr); }
   .roll-spine span { font-size: 0; }
   .roll-stack, .roll-spine { height: min(760px, 88svh); }
-  .stub { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 20px; padding: 50px 18px 24px; }
+  .stub { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 16px; padding: 44px 18px 20px; }
   .stub .demo { order: -1; }
   .stub-text h2 { font-size: clamp(36px, 10.5vw, 52px); margin-bottom: 10px; padding-right: 4px; }
   .stub-text h2 small { font-size: clamp(22px, 6vw, 28px); margin-top: 8px; }
@@ -828,7 +830,7 @@ body.is-landing .page { max-width: none; padding: 0; }
   .dd-result { text-align: left; font-size: 14px; }
   .demo-board { --cw: min(62vw, 300px, 36svh); gap: 10px; }
   .db-grid { width: min(100%, calc((88svh - 330px) * .83)); gap: 6px; }
-  .ds-ui { min-height: 52px; gap: 6px; }
+  .ds-ui { min-height: 80px; gap: 6px; }
   .ds-facts { gap: 16px; } .ds-facts dd { font-size: 17px; }
   .demo-after { grid-template-columns: auto 1fr; gap: 18px; }
   .demo-after { gap: 14px; }
@@ -846,10 +848,9 @@ body.is-landing .page { max-width: none; padding: 0; }
   .da-left { grid-auto-flow: column; justify-content: start; align-items: end; gap: 14px; }
   .da-card { width: clamp(80px, 24vw, 100px); }
 }
-@media (max-width: 860px) and (max-height: 760px) { .stub-peak .stub-text p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } }
-@media (max-width: 720px) {
+@media (max-width: 719.98px) {
   .ticket-face { padding: 30px 22px 46px; }
-  .ticket-face h1 { max-width: none; padding-right: 0; font-size: clamp(44px, 13.4vw, 96px); }
+  .ticket-face h1 { max-width: none; padding-right: 0; }
   .lp-btn { font-size: 18px; letter-spacing: .1em; padding: 0 20px; }
   .ticket-serial { top: auto; bottom: 24px; right: 26px; }
   .ticket-actions { display: grid; grid-template-columns: 1fr; }
@@ -865,23 +866,36 @@ body.is-landing .page { max-width: none; padding: 0; }
   .lp-close { padding-bottom: 72px; }
 }
 
+/* The roll's baseline is a plain stack in document flow: without script,
+   with reduced motion, and whenever a stub would not fit the stage (short or
+   zoomed screens). landing.js adds .is-rolling only once the scroll roll is
+   initialised and fits; .is-ready means the script runs (the scratch card). */
+.lp-roll:not(.is-rolling) { height: auto; }
+.lp-roll:not(.is-rolling) .roll-stage { position: static; height: auto; display: block; }
+.lp-roll:not(.is-rolling) .roll-spine { display: none; }
+.lp-roll:not(.is-rolling) .roll-stack { height: auto; display: grid; gap: 22px; }
+.lp-roll:not(.is-rolling) .stub { position: relative; inset: auto; visibility: visible !important; transform: none !important; opacity: 1 !important; --q: 1 !important; --t: 0 !important; border-left: 1px solid var(--ink-4); border-radius: 22px; box-shadow: 0 24px 50px -24px rgba(0,0,0,.8); }
+.lp-roll:not(.is-rolling) .stub::before, .lp-roll:not(.is-rolling) .stub::after { display: none; }
+.lp-roll:not(.is-rolling) .st-phase { grid-area: auto; opacity: 1 !important; transform: none !important; visibility: visible !important; }
+.lp-roll:not(.is-rolling) .st-scratch { margin-top: 22px; }
+.lp-roll:not(.is-rolling) .demo-lists { --m: 1; --ml: 0; }
+.lp-roll:not(.is-rolling) .demo-draw { --a: 1; --fm: 1; --chip: 1; --b: 0; --c1: 0; --c2: 0; --res: 1; --coin: 1; }
+.lp-roll:not(.is-rolling) .demo-after { --press: 0; --cover: 1; --out: 1; --in: 1; }
+.lp-roll:not(.is-rolling) .dr-score { --r: 1; }
+.lp-roll:not(.is-ready) .ds-ui, .lp-roll:not(.is-ready) .ds-card { display: none; }
+.lp-roll:not(.is-rolling) .roll-skip { display: none; }
+
+/* Keyboard route past the roll to the live scratch card. */
+.roll-skip { position: absolute; z-index: 30; left: 50%; top: 12px; transform: translate(-50%, -200%); padding: 12px 18px; border-radius: 999px; background: var(--foil-grad); color: #1a140c; font-weight: 600; text-decoration: none; box-shadow: 0 10px 24px -8px #000; }
+.roll-skip:focus, .roll-skip:focus-visible { transform: translate(-50%, 0); outline-color: var(--cream); }
+.lp-roll.is-rolling .roll-skip:focus { position: fixed; }
+.stub:focus { outline: none; }
+.stub:focus-visible { outline: 2px solid var(--foil-hi); outline-offset: -4px; }
+
 @media (prefers-reduced-motion: reduce) {
   .ticket-hero, .ticket-hero .ticket-perf::before, .ticket-hero .ticket-stub, .stub-cta svg { animation: none !important; }
-  .lp-roll { height: auto; }
-  .roll-stage { position: static; height: auto; display: block; }
-  .roll-spine { display: none; }
-  .roll-stack { height: auto; display: grid; gap: 22px; }
-  .stub { position: relative; inset: auto; transform: none !important; opacity: 1 !important; --q: 1 !important; --t: 0 !important; border-left: 1px solid var(--ink-4); border-radius: 22px; box-shadow: 0 24px 50px -24px rgba(0,0,0,.8); }
-  .stub::before, .stub::after { display: none; }
-  .st-phase { grid-area: auto; opacity: 1 !important; transform: none !important; visibility: visible !important; }
-  .st-scratch { margin-top: 22px; }
-  .demo-lists { --m: 1; --ml: 0; }
-  .demo-draw { --a: 1; --fm: 1; --chip: 1; --b: 0; --c1: 0; --c2: 0; --res: 1; --coin: 1; }
-  .demo-board { --lift: 1; }
   .ds-card.is-done canvas { animation: none; opacity: 0; }
   .ds-card.is-done::after { display: none; }
   .ds-card.is-done .ds-stamp, .demo-board.is-revealed .ds-facts { animation: none; opacity: 1; }
-  .demo-after { --press: 0; --cover: 1; --out: 1; --in: 1; }
-  .dr-score { --r: 1; }
   .lp-sticky { transition: none; }
 }

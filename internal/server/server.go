@@ -256,6 +256,15 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 func (s *Server) render(w http.ResponseWriter, status int, page string, data map[string]any) {
 	data["App"] = config.AppName
 	data["V"] = s.assetV
+	// The page's <meta name="referrer"> repeats the response header, so a
+	// handler that tightens the policy (invite and login links) gets it in
+	// both places; a meta tag would otherwise override the header.
+	pol := w.Header().Get("Referrer-Policy")
+	if pol == "" {
+		pol = "same-origin"
+		w.Header().Set("Referrer-Policy", pol)
+	}
+	data["ReferrerPolicy"] = pol
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)

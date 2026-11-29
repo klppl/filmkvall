@@ -48,6 +48,7 @@
 </section>
 
 <section class="lp-roll" id="sa-funkar-det" aria-label="Så funkar det">
+  <a class="roll-skip" href="#skrapet">Hoppa till skrapet</a>
   <div class="roll-stage">
     <div class="roll-spine" aria-hidden="true"><span>Filmkväll</span></div>
     <div class="roll-stack">
@@ -115,14 +116,14 @@
             <i class="dd-prop dd-win"><img alt="" src="/landing/img/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg" width="342" height="513" loading="lazy"></i>
             <i class="dd-prop dd-lose"><img alt="" src="/landing/img/tjK063yCgaBAluVU72rZ6PKPH2l.jpg" width="342" height="513" loading="lazy"></i>
             <span class="dd-coin"><span>Lott</span></span>
-            <span class="dd-pot"><span class="dd-count">0</span><small>till brädet</small></span>
+            <span class="dd-pot"><span class="dd-count">9</span><small>till brädet</small></span>
             <span class="dd-shelf">Reserv</span>
           </div>
           <p class="dd-result">Parasite fick platsen. Big Fish blev reserv.</p>
         </div>
       </article>
 
-      <article class="stub stub-peak" data-step="2" aria-labelledby="st-3">
+      <article class="stub stub-peak" id="skrapet" data-step="2" aria-labelledby="st-3">
         <div class="stub-text">
           <p class="stub-no">3 av 4</p>
           <div class="st-phase st-board">
@@ -145,16 +146,19 @@
             <div class="ds-card">
               <img alt="" src="/landing/img/sNjL6SqErDBE8OUZlrDLkexfsCj.jpg" width="342" height="513" loading="lazy">
               <canvas aria-hidden="true"></canvas>
-              <p class="ds-stamp" aria-hidden="true"><small>Kvällens film</small>Looper</p>
+              <p class="ds-stamp" aria-hidden="true"><small>Kvällens film:</small> Looper</p>
             </div>
           </div>
           <div class="ds-ui">
             <p class="ds-hint" aria-hidden="true">Skrapa med fingret</p>
-            <button type="button" class="ds-btn ds-auto">Skrapa åt mig</button>
+            <button type="button" class="ds-btn ds-auto" hidden>Skrapa åt mig</button>
+            {{/* Verified 2026-11-29 against TMDB movie 59967 (Looper): vote_average 6.92 and
+                runtime 119 min. The spec's 7,4 is IMDb's score, which could not be fetched to
+                verify (MDBList refused), so the shown rating is TMDB's. "Finns på" is left out:
+                the only Swedish offer was Cineasterna (library loans), which would go stale. */}}
             <dl class="ds-facts" aria-hidden="true">
               <div><dt>Betyg</dt><dd>6,9</dd></div>
               <div><dt>Längd</dt><dd>1 h 59 min</dd></div>
-              <div><dt>År</dt><dd>2012</dd></div>
             </dl>
             <button type="button" class="ds-btn ds-again" hidden>Skrapa igen</button>
             <p class="sr-only ds-live" role="status"></p>
@@ -188,6 +192,10 @@
   </div>
 </section>
 
+<div class="lp-sticky" inert>
+  <div class="lp-sticky-in">{{template "lp-cta" .}}</div>
+</div>
+
 <section class="lp-faq" aria-labelledby="faq-title">
   <div class="faq-stub">
     <h2 id="faq-title">Bra att veta</h2>
@@ -215,8 +223,5 @@
   <p class="lp-foot"><a href="/om">Om Filmkväll</a> · <a href="https://github.com/klppl/filmkvall" rel="noopener">Kör din egen</a> · Filmdata och bilder från TMDB</p>
 </section>
 
-<div class="lp-sticky" inert>
-  <div class="lp-sticky-in">{{template "lp-cta" .}}</div>
-</div>
 </div>
 {{end}}

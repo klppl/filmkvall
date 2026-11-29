@@ -1,8 +1,10 @@
-// Startsidan: the ticket roll. Every stub is readable without this script.
-// Scrolling sets each stub's --q (its demo, 0..1) and --t (the tear, 0..1)
-// plus a few named phases per demo. Step 3 is the peak: a time-based deal,
-// a tile that lifts into a scratch card, and a real scratch (FKScratch,
-// shared with the board) with "Skrapa åt mig" as the keyboard route.
+// Startsidan: the ticket roll. Without this script (or with reduced motion,
+// or when a stub would not fit the screen) the roll is a plain stack in
+// document flow. When the roll runs, scrolling sets each stub's --q (its
+// demo, 0..1) and --t (the tear, 0..1) plus a few named phases. Step 3 is
+// the peak: a time-based deal, a tile that lifts into a scratch card, and
+// a real scratch (FKScratch, shared with the board) with "Skrapa åt mig"
+// as the keyboard route.
 (function () {
   "use strict";
 
@@ -14,7 +16,22 @@
   const ramp = (v, a, b) => clamp((v - a) / (b - a));
   const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
   const bump = (x) => Math.sin(clamp(x) * Math.PI);
-  const set = (el, k, v) => el.style.setProperty(k, typeof v === "number" ? v.toFixed(3) : v);
+
+  // Custom properties are written only when their value changes, and every
+  // element written to is remembered so the static stack can clear them.
+  const written = new Map(); // element -> {prop: value}
+  function set(el, k, v) {
+    const s = typeof v === "number" ? v.toFixed(3) : v;
+    let m = written.get(el);
+    if (!m) { m = {}; written.set(el, m); }
+    if (m[k] === s) return;
+    m[k] = s;
+    el.style.setProperty(k, s);
+  }
+  function clearWritten() {
+    written.forEach((m, el) => Object.keys(m).forEach((k) => el.style.removeProperty(k)));
+    written.clear();
+  }
 
   // Genre icons on the foil tiles.
   document.querySelectorAll(".lp-tile[data-icon]").forEach((el, j) => {
@@ -22,15 +39,17 @@
     el.style.setProperty("--rz", ((j * 37) % 30) - 15 + "deg");
   });
 
-  // A poster that fails to load leaves the plain dark frame.
+  // A poster that fails (also before this script ran) leaves its dark frame
+  // and any title next to it.
   lp.querySelectorAll("img").forEach((img) => {
-    img.addEventListener("error", () => { img.style.visibility = "hidden"; }, { once: true });
+    const hide = () => { img.style.visibility = "hidden"; };
+    if (img.complete && !img.naturalWidth && img.getAttribute("src")) hide();
+    else img.addEventListener("error", hide, { once: true });
   });
 
   const roll = lp.querySelector(".lp-roll");
   const stubs = roll ? [...roll.querySelectorAll(".stub")] : [];
   if (!roll || stubs.length !== 4) return;
-  if (!reduce()) lp.classList.add("lp-motion");
 
   // Each stub's share of the roll; the peak gets the extra hold.
   const WEIGHT = [1, 1.15, 1.6, 0.75];
@@ -45,41 +64,55 @@
   const pick = grid.querySelector(".db-pick");
   const card = demo.querySelector(".ds-card");
   const canvas = card.querySelector("canvas");
+  const ui = demo.querySelector(".ds-ui");
   const autoBtn = demo.querySelector(".ds-auto");
   const again = demo.querySelector(".ds-again");
   const live = demo.querySelector(".ds-live");
-  let dealt = false, autoArmed = true, lastW = 0, dust = 0;
+  const hint = demo.querySelector(".ds-hint");
+  let deal = 0; // 0 not dealt, 1 dealing, 2 dealt
+  let dealAnims = [];
+  let autoArmed = true, dust = 0;
 
-  if (!reduce()) grid.classList.add("is-waiting");
-
-  function deal() {
-    if (dealt) return;
-    dealt = true;
+  function dealNow() { // the dealt board at once (fast skip, reduced motion)
+    dealAnims.forEach((a) => a.finish());
+    dealAnims = [];
+    grid.classList.remove("is-waiting", "is-glint");
+    deal = 2;
+  }
+  function startDeal() {
+    if (deal) return;
+    if (reduce() || !grid.animate) { dealNow(); return; }
+    deal = 1;
     grid.classList.remove("is-waiting");
-    if (reduce() || !grid.animate) return;
     const tiles = [...grid.querySelectorAll(".lp-tile")];
     const gx = grid.offsetWidth / 2, gy = grid.offsetHeight + 60;
     tiles.forEach((el, j) => {
       const dx = gx - (el.offsetLeft + el.offsetWidth / 2), dy = gy - (el.offsetTop + el.offsetHeight / 2);
       const rz = el.style.getPropertyValue("--rz") || "0deg";
-      el.animate([
+      dealAnims.push(el.animate([
         { transform: `translate(${dx}px, ${dy}px) rotate(${rz}) scale(.55)`, opacity: 0 },
         { transform: `translate(${dx * 0.5}px, ${dy * 0.5}px) rotate(calc(${rz} * .5)) scale(.85)`, opacity: 1, offset: 0.4 },
         { transform: "translate(0, 4px) rotate(0) scale(1.02)", offset: 0.82 },
         { transform: "none", opacity: 1 },
-      ], { duration: 260, delay: j * 35, easing: "cubic-bezier(.3,.7,.4,1)", fill: "backwards" });
+      ], { duration: 260, delay: j * 35, easing: "cubic-bezier(.3,.7,.4,1)", fill: "backwards" }));
       const ic = el.querySelector("svg");
-      if (ic) ic.animate([{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }], { duration: 260, delay: j * 35, fill: "backwards" });
+      if (ic) dealAnims.push(ic.animate([{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }], { duration: 260, delay: j * 35, fill: "backwards" }));
     });
-    setTimeout(() => {
+    const last = dealAnims[dealAnims.length - 1];
+    last.onfinish = () => {
+      if (deal !== 1) return;
+      deal = 2;
+      dealAnims = [];
       grid.classList.add("is-glint");
       setTimeout(() => grid.classList.remove("is-glint"), 1000);
-    }, tiles.length * 35 + 240);
+      schedule();
+    };
   }
 
   // Where the picked tile sits relative to the card's own place: the card
   // starts there, at tile size, and grows into the centre (FLIP).
-  function measure() {
+  function measureCard() {
+    if (!card.offsetWidth) return;
     const tx = grid.offsetLeft + pick.offsetLeft + pick.offsetWidth / 2;
     const ty = grid.offsetTop + pick.offsetTop + pick.offsetHeight / 2;
     const cx = card.offsetLeft + card.offsetWidth / 2, cy = card.offsetTop + card.offsetHeight / 2;
@@ -100,7 +133,7 @@
         { transform: `translate(${x}px, ${y}px) rotate(0)`, opacity: 1 },
         { transform: `translate(${x + dx}px, ${y + dy}px) rotate(${r}deg) scale(.4)`, opacity: 0 },
       ], { duration: 400, easing: "cubic-bezier(.55,0,.9,.45)" });
-      a.onfinish = () => { d.remove(); dust--; };
+      a.onfinish = a.oncancel = () => { d.remove(); dust--; };
     }
   }
 
@@ -108,104 +141,182 @@
     icon: pick.dataset.icon, n: 8,
     brush: (W, dpr) => 68 * dpr,
     soft: 8,
-    buzz: reduce() ? null : { ms: 8, every: 120 },
+    buzz: () => (reduce() ? null : { ms: 8, every: 120 }),
     onStroke: spawnDust,
     onDone: reveal,
   }) : null;
-  if (!scratcher) autoBtn.hidden = true;
+  if (!scratcher) {
+    // No canvas: the card shows its foil face as a static picture and the
+    // button reveals the film.
+    canvas.remove();
+    card.classList.add("is-static");
+    hint.textContent = "Tryck på knappen för att skrapa";
+  }
+  autoBtn.hidden = false;
 
   function reveal() {
+    const hadFocus = document.activeElement === autoBtn;
     card.classList.add("is-done");
     demo.classList.add("is-revealed");
     live.textContent = "Kvällens film: Looper";
-    const hadFocus = document.activeElement === autoBtn;
     again.hidden = false;
-    if (hadFocus) again.focus();
+    if (hadFocus) again.focus({ preventScroll: true });
   }
-  autoBtn.addEventListener("click", () => scratcher && scratcher.auto(reduce() ? 0 : 900));
-  again.addEventListener("click", async () => {
+  autoBtn.addEventListener("click", () => {
+    if (scratcher) scratcher.auto(reduce() ? 0 : 900);
+    else reveal();
+  });
+  again.addEventListener("click", () => {
+    const hadFocus = document.activeElement === again;
     autoArmed = false; // don't let the scroll scratch it again right away
     card.classList.remove("is-done");
     demo.classList.remove("is-revealed");
     live.textContent = "";
     again.hidden = true;
-    autoBtn.focus();
-    if (scratcher) await scratcher.reset();
+    if (scratcher) scratcher.reset();
+    if (hadFocus) autoBtn.focus({ preventScroll: true });
   });
 
   // ---- Mobile sticky bar: after the hero, never over the scratch or the close ----
   const sticky = lp.querySelector(".lp-sticky");
   const hero = lp.querySelector(".lp-hero");
   const close = lp.querySelector(".lp-close");
-  let heroGone = false, closeIn = false, peakFront = false;
+  let heroGone = false, closeIn = false, peakFront = false, peakSeen = false;
   function stickyState() {
-    const on = heroGone && !closeIn && !peakFront;
+    const overPeak = rolling ? peakFront : peakSeen;
+    const on = heroGone && !closeIn && !overPeak;
     sticky.classList.toggle("is-on", on);
     sticky.inert = !on;
   }
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(([e]) => { heroGone = !e.isIntersecting; stickyState(); }).observe(hero);
     new IntersectionObserver(([e]) => { closeIn = e.isIntersecting; stickyState(); }).observe(close);
+    new IntersectionObserver(([e]) => { peakSeen = e.isIntersecting; stickyState(); }).observe(demo);
   }
+
+  // ---- Modes: static stack or scroll roll ----
+  let rolling = false;
+  let rollTop = 0, span = 1, vh = 1;
+
+  function measure() {
+    vh = window.innerHeight;
+    rollTop = roll.getBoundingClientRect().top + window.scrollY;
+    span = Math.max(1, roll.offsetHeight - vh);
+    measureCard();
+  }
+
+  // Every stub's content must fit its stage; on short or zoomed screens the
+  // roll would clip the explanation, so it stays a stack.
+  function fits() {
+    return stubs.every((s) => {
+      let top = Infinity, bottom = -Infinity;
+      for (const c of s.children) {
+        top = Math.min(top, c.offsetTop);
+        bottom = Math.max(bottom, c.offsetTop + c.offsetHeight);
+      }
+      return top >= 0 && bottom <= s.clientHeight + 1;
+    });
+  }
+
+  let staticAt = ""; // the window size at which the roll did not fit
+  const winSize = () => window.innerWidth + "x" + window.innerHeight;
+  function toStatic() {
+    if (!reduce()) staticAt = winSize();
+    rolling = false;
+    inertSet = false;
+    roll.classList.remove("is-rolling");
+    lp.classList.remove("lp-motion");
+    clearWritten();
+    dealNow();
+    stubs.forEach((s) => { s.inert = false; s.style.visibility = ""; s.removeAttribute("tabindex"); });
+    peak.classList.add("is-scratch", "is-live");
+    demo.classList.add("is-lifting");
+    ui.inert = false;
+    set(demo, "--lift", 1);
+    count.textContent = "9";
+    stickyState();
+  }
+  function toRolling() {
+    roll.classList.add("is-rolling");
+    lp.classList.add("lp-motion");
+    measure();
+    if (!fits()) { toStatic(); return; }
+    rolling = true;
+    stubs.forEach((s) => s.setAttribute("tabindex", "-1"));
+    if (deal === 0) grid.classList.add("is-waiting");
+    update();
+  }
+  function chooseMode() {
+    if (reduce()) { if (rolling || !roll.classList.contains("is-ready")) toStatic(); }
+    else toRolling();
+    roll.classList.add("is-ready");
+  }
+
+  // ---- Keyboard: a visible route to the live scratch ----
+  const skip = roll.querySelector(".roll-skip");
+  skip.addEventListener("click", (e) => {
+    const target = card.classList.contains("is-done") ? again : autoBtn;
+    if (rolling) {
+      e.preventDefault();
+      // The hold: the card is lifted and live, the stub not yet tearing.
+      const p = START[2] + WEIGHT[2] * 0.42;
+      window.scrollTo({ top: rollTop - vh * 0.25 + (p / TOTAL) * span, behavior: "instant" });
+      update();
+    }
+    requestAnimationFrame(() => target.focus({ preventScroll: rolling }));
+  });
 
   // ---- The roll ----
   const s0 = stubs[0], s1 = stubs[1], s3 = stubs[3];
   const count = s1.querySelector(".dd-count");
   const scores = [...s3.querySelectorAll(".dr-score")];
-
-  function finalState() {
-    stubs.forEach((s) => { set(s, "--q", 1); set(s, "--t", 0); s.style.visibility = "visible"; s.inert = false; });
-    count.textContent = "9";
-    deal();
-    set(demo, "--lift", 1);
-    set(peak, "--ph", 1);
-    peak.classList.add("is-scratch", "is-live");
-    demo.classList.add("is-lifting");
-  }
+  let front = 0, inertSet = false;
 
   let raf = 0;
   function update() {
     raf = 0;
-    if (reduce()) { finalState(); return; }
-    if (card.offsetWidth && card.offsetWidth !== lastW) { lastW = card.offsetWidth; measure(); if (scratcher && !scratcher.done && !scratcher.started) scratcher.repaint(); }
-    const r = roll.getBoundingClientRect();
-    const vh = window.innerHeight;
-    const span = r.height - vh;
-    const p = clamp((-r.top + vh * 0.25) / span) * TOTAL;
+    if (!rolling) return;
+    const p = clamp((window.scrollY - rollTop + vh * 0.25) / span) * TOTAL;
+    const t = [];
 
     stubs.forEach((s, i) => {
       const local = (p - START[i]) / WEIGHT[i];
-      let q, t;
+      // Stubs well before or after their turn keep their last state.
+      if (local < -0.4 && written.has(s) && i !== 2) { t[i] = 0; return; }
+      let q, ti;
       if (i === 2) {
         q = clamp(local);
-        if (local > -0.15) deal();
-        set(peak, "--pulse", bump(ramp(local, 0.04, 0.16)));
-        const lift = ease(ramp(local, 0.14, 0.3));
+        if (local > -0.1) startDeal();
+        if (deal !== 2 && local > 0.14) dealNow(); // a fast skip lands on the dealt board
+        set(peak, "--pulse", deal === 2 ? bump(ramp(local, 0.04, 0.16)) : 0);
+        const lift = deal === 2 ? ease(ramp(local, 0.14, 0.3)) : 0;
         set(demo, "--lift", lift);
         demo.classList.toggle("is-lifting", lift > 0);
         const ph = ramp(local, 0.2, 0.3);
         set(peak, "--ph", ph);
         peak.classList.toggle("is-scratch", ph > 0.5);
         if (local < 0.5) autoArmed = true;
-        if (scratcher && autoArmed && !scratcher.done) {
+        if (scratcher && autoArmed && !scratcher.done && lift >= 1) {
           if (local >= 0.8) scratcher.auto(0);
           else if (local > 0.6) scratcher.autoTo(ramp(local, 0.6, 0.8));
         }
         const held = scratcher && !scratcher.done && autoArmed;
-        t = held ? 0 : ramp(local, 0.82, 1);
-        peak.classList.toggle("is-live", lift > 0.98 && t === 0);
+        ti = held ? 0 : ramp(local, 0.82, 1);
+        const isLive = lift > 0.98 && ti === 0;
+        peak.classList.toggle("is-live", isLive);
+        ui.inert = !isLive;
         peakFront = local > -0.1 && local < 0.9;
       } else if (i === stubs.length - 1) {
         q = clamp(local);
-        t = 0;
+        ti = 0;
       } else {
         q = clamp(local / DEMO);
-        t = ramp(local, DEMO, 1);
+        ti = ramp(local, DEMO, 1);
       }
+      t[i] = ti;
       set(s, "--q", q);
-      set(s, "--t", t);
-      s.style.visibility = t >= 1 ? "hidden" : "visible";
-      s.inert = t > 0.5;
+      set(s, "--t", ti);
+      s.style.visibility = ti >= 1 ? "hidden" : "visible";
 
       if (i === 0) {
         const m = ease(ramp(q, 0.6, 0.82));
@@ -224,20 +335,70 @@
         const c2 = ease(ramp(q, 0.78, 0.9));
         set(s, "--c2", c2);
         set(s, "--res", ramp(q, 0.88, 0.96));
-        count.textContent = String(Math.round(clamp(b * 1.6 - 0.54) * 8) + (c2 > 0.7 ? 1 : 0));
+        const n = String(Math.round(clamp(b * 1.6 - 0.54) * 8) + (c2 > 0.7 ? 1 : 0));
+        if (count.textContent !== n) count.textContent = n;
       } else if (i === 3) {
         set(s, "--press", bump(ramp(q, 0.04, 0.14)));
         set(s, "--cover", ease(ramp(q, 0.12, 0.22)));
         set(s, "--out", ease(ramp(q, 0.22, 0.34)));
         set(s, "--in", ease(ramp(q, 0.3, 0.44)));
-        [[0.55, 0.62], [0.66, 0.73], [0.78, 0.85]].forEach(([a, b], k) => set(scores[k], "--r", ease(ramp(q, a, b))));
+        [[0.55, 0.62], [0.66, 0.73], [0.78, 0.85]].forEach(([a, b2], k) => set(scores[k], "--r", ease(ramp(q, a, b2))));
       }
     });
+
+    // Only the front stub (the first not torn halfway) takes focus and
+    // clicks; when the focused stub tears, focus moves to the new front.
+    let f = stubs.findIndex((_, i) => t[i] < 0.5);
+    if (f < 0) f = stubs.length - 1;
+    if (f !== front) {
+      const had = stubs[front].contains(document.activeElement);
+      front = f;
+      stubs.forEach((s, i) => { s.inert = i !== front; });
+      if (had) stubs[front].focus({ preventScroll: true });
+    } else if (!inertSet) {
+      inertSet = true;
+      stubs.forEach((s, i) => { s.inert = i !== front; });
+    }
     stickyState();
   }
-  const schedule = () => { if (!raf) raf = requestAnimationFrame(update); };
+  function schedule() { if (rolling && !raf) raf = requestAnimationFrame(update); }
   window.addEventListener("scroll", schedule, { passive: true });
-  window.addEventListener("resize", () => { lastW = 0; schedule(); });
-  reduceMQ.addEventListener("change", () => { lp.classList.toggle("lp-motion", !reduce()); schedule(); });
-  update();
+
+  // Sizes are cached; they are re-read only when something resizes. A
+  // resize (or text zoom) may also change whether the roll fits.
+  let resizeRaf = 0;
+  function onResize() {
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = 0;
+      if (reduce()) return;
+      if (rolling) {
+        measure();
+        if (!fits()) { toStatic(); return; }
+        if (scratcher && !scratcher.started && !scratcher.done) scratcher.repaint();
+        update();
+      } else if (winSize() !== staticAt) {
+        toRolling(); // the window changed: try the roll again
+      }
+    });
+  }
+  window.addEventListener("resize", onResize);
+  if ("ResizeObserver" in window) {
+    const ro = new ResizeObserver(onResize);
+    ro.observe(hero);
+    stubs.forEach((s) => ro.observe(s.querySelector(".stub-text")));
+  }
+
+  reduceMQ.addEventListener("change", () => {
+    if (reduce()) {
+      dealNow();
+      card.querySelectorAll(".ds-dust").forEach((d) => d.remove());
+      dust = 0;
+      toStatic();
+    } else {
+      toRolling();
+    }
+  });
+
+  chooseMode();
 })();

@@ -77,20 +77,29 @@
     return S_PATH[S_PATH.length - 1];
   }
 
-  // create wires scratching on canvas. Options:
+  // create wires scratching on canvas, or returns null when the browser has
+  // no 2D canvas (callers keep their "reveal directly" button). Options:
   //   icon, n          what drawFoil paints
   //   brush(W, dpr)    stroke width in canvas pixels (default 14% of width)
   //   soft             soft edge width in CSS px (default 0)
   //   threshold        cleared share that counts as done (default .55)
-  //   buzz             {ms, every}: vibrate while scratching (null: never)
+  //   buzz             {ms, every}, or a function returning one or null,
+  //                    read on every vibration (null: never)
   //   onStart()        first touch of the foil
   //   onStroke(x, y)   each stroke segment, in CSS px within the canvas
-  //   onDone()         threshold reached (once, until reset)
+  //   onDone()         done: threshold reached, path finished or finish()
   function create(canvas, o) {
     o = Object.assign({ icon: "film", n: 1, threshold: 0.55, soft: 0, buzz: { ms: 4, every: 110 } }, o);
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    let W = 0, H = 0, dpr = 1, done = false, started = false, autoAt = 0;
-    let drawing = false, last = null, moves = 0, lastBuzz = 0;
+    let ctx = null;
+    try { ctx = canvas.getContext("2d", { willReadFrequently: true }); } catch (e) { ctx = null; }
+    if (!ctx) return null;
+    // Coverage is sampled from a small copy, so a check costs the same on
+    // any screen and never reads the full-resolution bitmap.
+    const sample = document.createElement("canvas");
+    sample.width = 40; sample.height = 60;
+    const sctx = sample.getContext("2d", { willReadFrequently: true });
+    let W = 0, H = 0, dpr = 1, done = false, started = false, painted = false, autoAt = 0, lastCheck = 0;
+    let drawing = false, last = null, moves = 0, lastBuzz = 0, pointer = null, gen = 0;
 
     function size() {
       // Layout size, not the transformed box: the landing card may be
@@ -102,10 +111,20 @@
       H = canvas.height = Math.round(ht * dpr);
       return true;
     }
-    async function paint() {
+    // paint draws at once (with whatever font is ready), so the layer is
+    // never blank while input is live, then redraws with the display face
+    // if nobody has touched it yet.
+    function paint() {
+      painted = false;
       if (!size()) return;
-      try { await document.fonts.load('800 20px "Big Shoulders"'); } catch (e) { /* fallback font */ }
       drawFoil(ctx, W, H, dpr, o.icon, o.n);
+      painted = true;
+      const g = ++gen;
+      if (document.fonts && document.fonts.load) {
+        document.fonts.load('800 20px "Big Shoulders"').then(() => {
+          if (g === gen && !started && !done) drawFoil(ctx, W, H, dpr, o.icon, o.n);
+        }, () => {});
+      }
     }
     function stroke(a, b) {
       ctx.globalCompositeOperation = "destination-out";
@@ -128,31 +147,50 @@
       if (o.onStroke) o.onStroke(b.x / dpr, b.y / dpr);
     }
     function cleared() {
-      if (!W) return 0;
-      const d = ctx.getImageData(0, 0, W, H).data;
-      let clear = 0, total = 0;
-      for (let i = 3; i < d.length; i += 4 * 23) { total++; if (d[i] < 32) clear++; }
-      return clear / total;
+      if (!painted || !W || !sctx) return 0;
+      sctx.clearRect(0, 0, 40, 60);
+      sctx.drawImage(canvas, 0, 0, 40, 60);
+      const d = sctx.getImageData(0, 0, 40, 60).data;
+      let clear = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] < 32) clear++;
+      return clear / (40 * 60);
+    }
+    function release() {
+      drawing = false;
+      if (pointer !== null) {
+        try { if (canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer); } catch (e) { /* gone */ }
+        pointer = null;
+      }
     }
     function begin() {
       if (started) return;
       started = true;
       if (o.onStart) o.onStart();
     }
+    // finish ends scratching from any path (threshold, scripted, a direct
+    // reveal button): one flag, the capture released, onDone once.
     function finish() {
       if (done) return;
       done = true;
-      drawing = false;
+      release();
       if (o.onDone) o.onDone();
+    }
+    function buzz() {
+      const b = typeof o.buzz === "function" ? o.buzz() : o.buzz;
+      if (!b) return;
+      const now = performance.now();
+      if (now - lastBuzz < b.every) return;
+      lastBuzz = now;
+      try { if (navigator.vibrate) navigator.vibrate(b.ms); } catch (err) { /* ignore */ }
     }
     const pt = (e) => {
       const r = canvas.getBoundingClientRect();
       return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) };
     };
     canvas.addEventListener("pointerdown", (e) => {
-      if (done || !W) return;
+      if (done || !painted) return;
       e.preventDefault();
-      canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); pointer = e.pointerId; } catch (err) { pointer = null; }
       drawing = true;
       last = pt(e);
       begin();
@@ -163,21 +201,23 @@
       const p = pt(e);
       stroke(last, p);
       last = p;
-      const now = performance.now();
-      if (o.buzz && now - lastBuzz > o.buzz.every) {
-        try { if (navigator.vibrate) navigator.vibrate(o.buzz.ms); } catch (err) { /* ignore */ }
-        lastBuzz = now;
-      }
-      if (++moves % 8 === 0 && cleared() >= o.threshold) finish();
+      buzz();
+      if (++moves % 6 === 0 && cleared() >= o.threshold) finish();
     });
-    const stop = () => { drawing = false; if (!done && W && cleared() >= o.threshold) finish(); };
+    const stop = () => {
+      if (!drawing) return;
+      release();
+      if (!done && cleared() >= o.threshold) finish();
+    };
     canvas.addEventListener("pointerup", stop);
     canvas.addEventListener("pointercancel", stop);
+    canvas.addEventListener("lostpointercapture", () => { pointer = null; drawing = false; });
 
     // autoTo scratches along the S-path up to f (0..1). It only moves
-    // forward; the whole path clears well past the threshold.
+    // forward; coverage is checked at most every 120 ms, and the whole
+    // path always finishes.
     function autoTo(f) {
-      if (done || !W || f <= autoAt) return;
+      if (done || !painted || f <= autoAt) return;
       begin();
       const steps = Math.max(1, Math.ceil((f - autoAt) * 40));
       let prev = pointAt(autoAt);
@@ -187,33 +227,42 @@
         prev = p;
       }
       autoAt = f;
-      if (f >= 1 || cleared() >= o.threshold) finish();
+      const now = performance.now();
+      if (f >= 1) { finish(); return; }
+      if (now - lastCheck > 120) {
+        lastCheck = now;
+        if (cleared() >= o.threshold) finish();
+      }
     }
 
     paint();
     return {
       get done() { return done; },
       get started() { return started; },
+      get painted() { return painted; },
       cleared,
       finish,
+      stop: release,
       autoTo,
       // auto runs the scripted scratch over ms (instantly when ms is 0).
       auto(ms) {
         if (done) return;
-        if (!ms) { autoTo(1); finish(); return; }
+        if (!ms || !painted) { if (painted) autoTo(1); finish(); return; }
         const from = autoAt, t0 = performance.now();
         const tick = (now) => {
+          if (done) return;
           const k = Math.min(1, (now - t0) / ms);
           autoTo(from + (1 - from) * (1 - Math.pow(1 - k, 2)));
-          if (k < 1 && !done) requestAnimationFrame(tick);
+          if (k < 1) requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
       },
-      async reset() {
-        done = false; started = false; autoAt = 0; drawing = false;
-        await paint();
+      reset() {
+        release();
+        done = false; started = false; autoAt = 0;
+        paint();
       },
-      repaint: paint,
+      repaint() { if (!started && !done) paint(); },
     };
   }
 

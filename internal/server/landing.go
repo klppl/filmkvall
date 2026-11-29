@@ -51,13 +51,16 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 		"BodyClass":   "is-landing", "Script": "landing",
 		"Signup": s.Cfg.Signup, "LoginURL": "/login",
 	}
-	if tok := r.URL.Query().Get("inbjudan"); tok != "" {
+	if q := r.URL.Query(); q.Has("inbjudan") {
+		// The token is in this URL: never send it on as a referrer.
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		if info, ok := s.peekInvite(r, tok); ok {
-			inv := "/inbjudan/" + tok
-			data["Invite"] = &info
-			data["InviteURL"] = inv
-			data["LoginURL"] = "/login?next=" + url.QueryEscape(inv)
+		if tok := q.Get("inbjudan"); tok != "" {
+			if info, ok := s.peekInvite(r, tok); ok {
+				inv := "/inbjudan/" + tok
+				data["Invite"] = &info
+				data["InviteURL"] = inv
+				data["LoginURL"] = "/login?next=" + url.QueryEscape(inv)
+			}
 		}
 	}
 	s.render(w, http.StatusOK, "landing", data)
