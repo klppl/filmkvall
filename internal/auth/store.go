@@ -198,15 +198,22 @@ func hashToken(tok string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// CreateSession starts a session and returns the raw cookie token.
-func (s *Store) CreateSession(ctx context.Context, userID int64) (string, time.Time, error) {
+func newSessionToken() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// CreateSession starts a session and returns the raw cookie token.
+func (s *Store) CreateSession(ctx context.Context, userID int64) (string, time.Time, error) {
+	tok, err := newSessionToken()
+	if err != nil {
 		return "", time.Time{}, err
 	}
-	tok := base64.RawURLEncoding.EncodeToString(b)
 	exp := s.Now().UTC().Add(SessionTTL)
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO sessions(token_hash, user_id, expires_at) VALUES (?, ?, ?)`,
+	_, err = s.DB.ExecContext(ctx, `INSERT INTO sessions(token_hash, user_id, expires_at) VALUES (?, ?, ?)`,
 		hashToken(tok), userID, exp.Format(timeFmt))
 	if err != nil {
 		return "", time.Time{}, err

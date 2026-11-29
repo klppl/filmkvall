@@ -35,6 +35,7 @@ type Server struct {
 	Auth   *auth.Store
 	Movies *movies.Service
 	Game   *game.Service
+	admin  *adminLogin
 	pages  map[string]*template.Template
 	assetV string // cache-busting version of embedded static files
 }
@@ -52,8 +53,10 @@ func New(cfg config.Config, db *sql.DB) (*Server, error) {
 	if cfg.MDBListBaseURL != "" {
 		mc.BaseURL = cfg.MDBListBaseURL
 	}
+	admin := newAdminLogin(cfg.AdminUsername, cfg.AdminPassword)
+	cfg.AdminUsername, cfg.AdminPassword = "", ""
 	s := &Server{Cfg: cfg, DB: db, Auth: auth.NewStore(db), Movies: movies.New(db, tc, mc, cfg.DataDir),
-		Game: game.New(db), pages: map[string]*template.Template{}}
+		Game: game.New(db), admin: admin, pages: map[string]*template.Template{}}
 	funcs := template.FuncMap{
 		"initial": func(name string) string {
 			r, _ := utf8.DecodeRuneInString(name)
@@ -63,6 +66,14 @@ func New(cfg config.Config, db *sql.DB) (*Server, error) {
 	s.assetV = staticVersion()
 	for _, p := range []string{"pick", "login", "brader", "samla", "avstamning", "bradet", "bubblare", "sedda", "installningar"} {
 		t, err := template.New("layout").Funcs(funcs).ParseFS(web.Templates, "templates/layout.html", "templates/"+p+".html")
+		if err != nil {
+			return nil, err
+		}
+		s.pages[p] = t
+	}
+	for _, p := range []string{"admin", "admin-login"} {
+		t, err := template.New("layout").Funcs(template.FuncMap{"date": svDate, "decimal": svDecimal}).ParseFS(web.Templates, "templates/layout.html",
+			"templates/admin-layout.html", "templates/"+p+".html")
 		if err != nil {
 			return nil, err
 		}
@@ -128,7 +139,13 @@ func (s *Server) Handler() http.Handler {
 	b("POST /api/b/{board}/recon/submit", s.handleSubmit)
 	s.boardRoutes(auth, b)
 
-	return s.withUser(sameOrigin(mux))
+	root := http.NewServeMux()
+	admin := s.adminRoutes()
+	for _, path := range []string{"/admin", "/admin/", "/api/admin", "/api/admin/"} {
+		root.Handle(path, admin)
+	}
+	root.Handle("/", s.withUser(sameOrigin(mux, nil)))
+	return root
 }
 
 type ctxKey struct{}
@@ -165,13 +182,14 @@ func (s *Server) requireUser(next http.Handler) http.Handler {
 	})
 }
 
-// sameOrigin rejects state-changing requests whose Origin header names another
-// host. SameSite=Lax cookies already cover most cases; this is a cheap extra.
-func sameOrigin(next http.Handler) http.Handler {
+// sameOrigin rejects state-changing requests from another host. When scheme
+// is set it also checks the public scheme and rejects opaque origins.
+func sameOrigin(next http.Handler, scheme func(*http.Request) string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			if o := r.Header.Get("Origin"); o != "" && o != "null" {
-				if u, err := url.Parse(o); err != nil || u.Host != r.Host {
+			if o := r.Header.Get("Origin"); o != "" && (scheme != nil || o != "null") {
+				u, err := url.Parse(o)
+				if err != nil || u.Host != r.Host || (scheme != nil && u.Scheme != scheme(r)) {
 					if strings.HasPrefix(r.URL.Path, "/api/") {
 						apiError(w, http.StatusForbidden, "Fel ursprung.")
 						return

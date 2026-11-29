@@ -1,0 +1,115 @@
+{{define "content"}}
+<header class="head">
+  <p class="eyebrow">Administration</p>
+  <h1 class="h1">Översikt</h1>
+</header>
+{{with .Dashboard}}
+<section class="section" aria-labelledby="admin-stats">
+  <h2 class="h2" id="admin-stats">Statistik</h2>
+  <dl class="admin-stats">
+    <div><dt>Användare</dt><dd>{{len .Users}}</dd></div>
+    <div><dt>Bräden</dt><dd>{{len .Boards}}</dd></div>
+    <div><dt>Samlar</dt><dd>{{.Collect}}</dd></div>
+    <div><dt>Lottning</dt><dd>{{.Reconcile}}</dd></div>
+    <div><dt>Pågår</dt><dd>{{.InPlay}}</dd></div>
+    <div><dt>Klart</dt><dd>{{.Finished}}</dd></div>
+    <div><dt>Filmer i listor</dt><dd>{{.ListItems}}</dd></div>
+    <div><dt>Unika filmer i listor</dt><dd>{{.Distinct}}</dd></div>
+    <div><dt>Bubblare</dt><dd>{{.Reserves}}</dd></div>
+    <div><dt>Skrapade brickor</dt><dd>{{.Revealed}}</dd></div>
+    <div><dt>Oskrapade brickor</dt><dd>{{.Hidden}}</dd></div>
+    <div><dt>Sedda filmer</dt><dd>{{.Seen}}</dd></div>
+    <div><dt>Antal betyg</dt><dd>{{.Ratings}}</dd></div>
+    <div><dt>Snittbetyg</dt><dd>{{if .Ratings}}{{decimal .Average}}/10{{else}}–{{end}}</dd></div>
+  </dl>
+</section>
+
+<section class="section" aria-labelledby="admin-boards">
+  <h2 class="h2" id="admin-boards">Bräden</h2>
+  <div class="boards">
+    {{range .Boards}}
+    <article class="board-card">
+      <div class="board-card-head">
+        <h3 class="h3">{{.Name}}</h3>
+        <span class="chip{{if .Done}} chip-sage{{else if eq .Phase "board"}} chip-foil{{else if eq .Phase "reconcile"}} chip-ember{{end}}">{{.Status}}</span>
+      </div>
+      <p class="board-card-rules">{{.RulesText}}</p>
+      {{if .Done}}<p class="board-card-meta muted">{{.Revealed}} av {{.Total}} skrapade</p>{{end}}
+      <dl class="admin-details">
+        <div><dt>Medlemmar</dt><dd>{{if .Members}}{{.MemberNames}}{{else}}–{{end}}</dd></div>
+        <div><dt>Skapat</dt><dd>{{date .CreatedAt}}</dd></div>
+      </dl>
+    </article>
+    {{else}}
+    <p class="empty">Inga bräden än.</p>
+    {{end}}
+  </div>
+</section>
+
+<section class="section" aria-labelledby="admin-users">
+  <h2 class="h2" id="admin-users">Användare</h2>
+  <div class="boards">
+    {{range .Users}}
+    <article class="board-card">
+      <h3 class="h3">{{.Name}}</h3>
+      <dl class="admin-details">
+        <div><dt>Plats</dt><dd>{{.Slot}}</dd></div>
+        <div><dt>Lösenord valt</dt><dd>{{if .HasPassword}}Ja{{else}}Nej{{end}}</dd></div>
+        <div><dt>Skapad</dt><dd>{{date .CreatedAt}}</dd></div>
+        <div><dt>Senaste sparade inloggning</dt><dd>{{if .LastLoginAt}}{{.LastLoginAt}} UTC{{else}}–{{end}}</dd></div>
+        <div><dt>Medlem i antal bräden</dt><dd>{{.Boards}}</dd></div>
+      </dl>
+    </article>
+    {{else}}
+    <p class="empty">Inga användare än.</p>
+    {{end}}
+  </div>
+</section>
+
+<section class="section" aria-labelledby="admin-genres">
+  <h2 class="h2" id="admin-genres">Genrer i listorna</h2>
+  {{if .Genres}}
+  <p class="hint">En listpost kan räknas i flera genrer.</p>
+  <ul class="admin-genres" aria-label="Antal listposter per genre">
+    {{range .Genres}}<li class="chip">{{.Label}} <strong>{{.Count}}</strong></li>{{end}}
+  </ul>
+  {{else}}
+  <p class="empty">Ingen genredata i listorna än.</p>
+  {{end}}
+</section>
+
+<section class="section" aria-labelledby="admin-rankings">
+  <h2 class="h2" id="admin-rankings">Topplistor</h2>
+  <p class="hint">Topplistor räknas bara från klara bräden, så att inget spoilas.</p>
+  {{if .Finished}}
+  <p class="hint">Antalet visar hur många klara bräden filmen förekommer på i respektive lista.</p>
+  <div class="admin-rankings">
+    <article class="board-card">
+      <h3 class="h3">Mest valda filmer</h3>
+      {{template "admin-ranking" .Picks}}
+    </article>
+    <article class="board-card">
+      <h3 class="h3">Valda av båda</h3>
+      {{template "admin-ranking" .Both}}
+    </article>
+    <article class="board-card">
+      <h3 class="h3">Vanligaste bubblarna</h3>
+      {{template "admin-ranking" .Pool}}
+    </article>
+  </div>
+  {{else}}
+  <p class="empty">Inga klara bräden än.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+
+{{define "admin-ranking"}}
+{{if .}}
+<dl class="admin-details">
+  {{range .}}<div><dt>{{.Label}}</dt><dd>{{.Count}}</dd></div>{{end}}
+</dl>
+{{else}}
+<p class="board-card-meta muted">Inga filmer än.</p>
+{{end}}
+{{end}}

@@ -1,5 +1,4 @@
-{{define "layout"}}<!doctype html>
-<html lang="sv">
+{{define "document-head"}}
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,6 +10,10 @@
 <link rel="preload" href="/static/fonts/BigShoulders.ttf?v=1" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="/static/app.css?v={{.V}}">
 </head>
+{{end}}
+{{define "layout"}}<!doctype html>
+<html lang="sv">
+{{template "document-head" .}}
 <body class="{{.BodyClass}}">
 <a class="skip" href="#main">Hoppa till innehållet</a>
 {{if .User}}

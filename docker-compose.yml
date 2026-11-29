@@ -12,6 +12,8 @@ services:
       MDBLIST_API_KEY: ${MDBLIST_API_KEY:-}
       USER1_NAME: ${USER1_NAME:-Alexander}
       USER2_NAME: ${USER2_NAME:-Malin}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       DATA_DIR: /data
       PORT: "8080"

@@ -4,13 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
+	"filmkvall/internal/config"
+	"filmkvall/internal/game"
 	"filmkvall/internal/movies"
 )
 
@@ -333,4 +335,144 @@ func TestAPINeverLeaksOtherListOrHiddenTiles(t *testing.T) {
 	hiddenA.sweep(b, base, boards)
 }
 
-var _ = httptest.NewServer
+func TestAdminOnlyRanksFinishedBoards(t *testing.T) {
+	ts, s := newAdminTestApp(t, config.Config{AdminUsername: testAdminUser, AdminPassword: testAdminPass})
+	player := login(t, ts, "1")
+	u, err := s.Auth.UserBySlot(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	board := func(name string, phase game.Phase, rules game.Rules) int64 {
+		id, err := s.Game.CreateBoard(t.Context(), u.ID, name, rules)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.DB.Exec(`UPDATE boards SET phase = ? WHERE id = ?`, phase, id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	run := func(q string, args ...any) {
+		t.Helper()
+		if _, err := s.DB.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rules := game.Rules{Size: 10, Genres: []int{27, 53}, Quotas: []game.Quota{{Genre: 27, Min: 2}}}
+	collect := board("Samlarlistan", game.PhaseCollect, rules)
+	reconcile := board("Lottningen", game.PhaseReconcile, rules)
+	inPlay := board("Pågående bräde", game.PhaseBoard, rules)
+	finished := board("Klart bräde", game.PhaseBoard, rules)
+
+	// Each possible spoiler source has a distinct film. The in-play board
+	// includes a revealed tile too, so the filter must apply to the whole board.
+	hidden := map[int64]string{
+		76541001: "Hemlig listfilm",
+		76541002: "Hemligt förslag",
+		76541003: "Hemlig pottfilm",
+		76541004: "Hemlig bricka",
+		76541005: "Skrapad men fortfarande hemlig",
+		76541006: "Hemlig bubblare",
+		76541007: "Hemligt lottningsresultat",
+		76541008: "Hemlig kvällsfilm",
+		76541009: "Hemlig bytesfilm",
+	}
+	for id, name := range hidden {
+		run(`INSERT INTO movies(tmdb_id, title, genre_ids) VALUES (?, ?, '[27,53]')`, id, name)
+	}
+	const shared, reserve int64 = 76541101, 76541102
+	run(`INSERT INTO movies(tmdb_id, title, genre_ids) VALUES (?, 'Trygg & skrapad', '[53]'), (?, 'Trygg bubblare', '[27]')`, shared, reserve)
+	run(`INSERT INTO list_items(board_id, user_id, tmdb_id, position) VALUES (?, ?, 76541001, 0), (?, ?, ?, 1), (?, ?, ?, 0)`,
+		collect, u.ID, collect, u.ID, shared, finished, u.ID, shared)
+	run(`INSERT INTO recon_slots(board_id, slot) VALUES (?, 0)`, reconcile)
+	run(`INSERT INTO proposals(board_id, user_id, slot, tmdb_id) VALUES (?, ?, 0, 76541002)`, reconcile, u.ID)
+	run(`INSERT INTO pot(board_id, tmdb_id, chosen_by, source) VALUES
+		(?, 76541003, 3, 'main'), (?, ?, 3, 'main'), (?, ?, 3, 'main')`, reconcile, inPlay, shared, finished, shared)
+	run(`INSERT INTO board_tiles(id, board_id, position, tmdb_id, revealed_at) VALUES
+		('hidden-tile', ?, 0, 76541004, NULL), ('revealed-tile', ?, 1, 76541005, datetime('now')),
+		('finished-tile', ?, 0, ?, datetime('now'))`, inPlay, inPlay, finished, shared)
+	for i := 1; i < 10; i++ {
+		finishedID := int64(76541300 + i)
+		run(`INSERT INTO movies(tmdb_id, title) VALUES (?, ?)`, finishedID, fmt.Sprintf("Klar bricka %d", i))
+		if i < 9 {
+			unfinishedID := int64(76541200 + i)
+			name := fmt.Sprintf("Hemlig reservbricka %d", i)
+			hidden[unfinishedID] = name
+			run(`INSERT INTO movies(tmdb_id, title) VALUES (?, ?)`, unfinishedID, name)
+			run(`INSERT INTO board_tiles(id, board_id, position, tmdb_id) VALUES (?, ?, ?, ?)`,
+				fmt.Sprintf("hidden-%d", i), inPlay, i+1, unfinishedID)
+		}
+		run(`INSERT INTO board_tiles(id, board_id, position, tmdb_id, revealed_at) VALUES (?, ?, ?, ?, datetime('now'))`,
+			fmt.Sprintf("finished-%d", i), finished, i, finishedID)
+	}
+	run(`INSERT INTO bubblare(board_id, tmdb_id, source) VALUES (?, 76541006, 'added'), (?, ?, 'added'), (?, ?, 'added')`,
+		inPlay, inPlay, reserve, finished, reserve)
+	run(`INSERT INTO draws(board_id, round, slot, tmdb_1, tmdb_2, winner, outcome)
+		VALUES (?, 1, 0, 76541002, 76541007, 76541007, 'draw')`, reconcile)
+	run(`INSERT INTO tonight(board_id, tmdb_id, source) VALUES (?, 76541008, 'bubblare')`, inPlay)
+	run(`INSERT INTO swaps(board_id, rejected, chosen) VALUES (?, 76541009, 76541005)`, inPlay)
+	run(`INSERT INTO seen(tmdb_id) VALUES (?)`, shared)
+	run(`INSERT INTO film_ratings(user_id, tmdb_id, score) VALUES (?, ?, 9)`, u.ID, shared)
+
+	// Use a browser with both cookies. The admin pages must remain independent
+	// of player routes even when the same browser has a legitimate player session.
+	token := loginAdmin(t, ts, player)
+	for _, endpoint := range []struct {
+		method, path string
+		status       int
+	}{
+		{"GET", "/admin/login", http.StatusOK},
+		{"POST", "/admin/login", http.StatusUnauthorized},
+		{"GET", "/admin", http.StatusOK},
+		{"GET", "/api/admin/stats", http.StatusNotFound},
+		{"POST", "/admin/logout", http.StatusSeeOther},
+	} {
+		status, body := doJSON(t, player, endpoint.method, ts.URL+endpoint.path, nil)
+		if status != endpoint.status {
+			t.Fatalf("%s %s: %d %s", endpoint.method, endpoint.path, status, body)
+		}
+		for id, title := range hidden {
+			if strings.Contains(body, itoa(id)) || strings.Contains(body, html.EscapeString(title)) {
+				t.Errorf("unfinished film %d (%s) leaked from %s %s", id, title, endpoint.method, endpoint.path)
+			}
+		}
+		if endpoint.path != "/admin" {
+			continue
+		}
+		for _, want := range []string{
+			`<dt>Användare</dt><dd>2</dd>`, `<dt>Bräden</dt><dd>4</dd>`,
+			`<dt>Samlar</dt><dd>1</dd>`, `<dt>Lottning</dt><dd>1</dd>`,
+			`<dt>Pågår</dt><dd>1</dd>`, `<dt>Klart</dt><dd>1</dd>`,
+			`<dt>Filmer i listor</dt><dd>3</dd>`, `<dt>Unika filmer i listor</dt><dd>2</dd>`,
+			`<dt>Bubblare</dt><dd>3</dd>`, `<dt>Skrapade brickor</dt><dd>11</dd>`,
+			`<dt>Oskrapade brickor</dt><dd>9</dd>`, `<dt>Sedda filmer</dt><dd>1</dd>`,
+			`<dt>Antal betyg</dt><dd>1</dd>`, `<dt>Snittbetyg</dt><dd>9,0/10</dd>`,
+			`Thriller <strong>3</strong>`, `Skräck <strong>1</strong>`,
+			"10 filmer · Skräck, Thriller · minst 2 Skräck", "1 av 10 skrapade", "10 av 10 skrapade",
+			"Topplistor räknas bara från klara bräden, så att inget spoilas.",
+			`<dt>Medlemmar</dt><dd>Alexander, Malin</dd>`,
+			`<dt>Medlem i antal bräden</dt><dd>4</dd>`, `<dt>Lösenord valt</dt><dd>Ja</dd>`, `<dt>Lösenord valt</dt><dd>Nej</dd>`,
+			`<dt>Trygg &amp; skrapad</dt><dd>1</dd>`, `<dt>Trygg bubblare</dt><dd>1</dd>`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("dashboard missing %q", want)
+			}
+		}
+		if strings.Count(body, `<dt>Trygg &amp; skrapad</dt><dd>1</dd>`) != 2 {
+			t.Error("finished film must appear in both pick rankings with one board each")
+		}
+		var passwordHash, tokenHash string
+		if err := s.DB.QueryRow(`SELECT password_hash FROM users WHERE id = ?`, u.ID).Scan(&passwordHash); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DB.QueryRow(`SELECT token_hash FROM admin_sessions`).Scan(&tokenHash); err != nil {
+			t.Fatal(err)
+		}
+		for _, secret := range []string{passwordHash, tokenHash, token.Value, testAdminUser, testAdminPass,
+			`class="tabbar"`, `action="/logout"`, `href="/b/`} {
+			if strings.Contains(body, secret) {
+				t.Fatal("dashboard included a credential, token, or player navigation")
+			}
+		}
+	}
+}
