@@ -1,0 +1,281 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"strconv"
+
+	"filmkvall/internal/game"
+	"filmkvall/internal/movies"
+)
+
+// handleErr maps rule violations to their status and Swedish message.
+func handleErr(w http.ResponseWriter, err error) {
+	var ge *game.Error
+	switch {
+	case errors.As(err, &ge):
+		apiError(w, ge.Status, ge.Msg)
+	case errors.Is(err, movies.ErrNotFound):
+		apiError(w, http.StatusNotFound, "Filmen hittades inte.")
+	default:
+		log.Printf("api error: %v", err)
+		apiError(w, http.StatusInternalServerError, "Något gick fel.")
+	}
+}
+
+func decode(r *http.Request, v any) error {
+	r.Body = http.MaxBytesReader(nil, r.Body, 64<<10)
+	return json.NewDecoder(r.Body).Decode(v)
+}
+
+type idBody struct {
+	TMDBID int64 `json:"tmdb_id"`
+}
+
+func (s *Server) cards(ctx context.Context, ids []int64) ([]movieCard, error) {
+	m, err := movies.GetMany(ctx, s.DB, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]movieCard, 0, len(ids))
+	for _, id := range ids {
+		if mv, ok := m[id]; ok {
+			out = append(out, card(mv))
+		} else {
+			out = append(out, movieCard{TMDBID: id, Title: "Okänd film"})
+		}
+	}
+	return out, nil
+}
+
+func (s *Server) cardOf(ctx context.Context, id int64) *movieCard {
+	if id == 0 {
+		return nil
+	}
+	c, err := s.cards(ctx, []int64{id})
+	if err != nil || len(c) == 0 {
+		return nil
+	}
+	return &c[0]
+}
+
+// handleState returns the global phase and only the caller's own status.
+// Whether the other person has locked is deliberately not exposed.
+func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	st, err := s.Game.State(r.Context())
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	locked, err := s.Game.Locked(r.Context(), u.ID)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"phase": st.Phase, "round": st.Round, "slots": st.Slots,
+		"me": map[string]any{"name": u.Name, "slot": u.Slot, "locked": locked},
+	})
+}
+
+type listItem struct {
+	movieCard
+	Position int  `json:"position"`
+	Main     bool `json:"main"`
+}
+
+func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	ids, err := s.Game.List(r.Context(), u.ID)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	cs, err := s.cards(r.Context(), ids)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	items := make([]listItem, len(cs))
+	for i, c := range cs {
+		items[i] = listItem{movieCard: c, Position: i, Main: i < game.MainSize}
+	}
+	locked, _ := s.Game.Locked(r.Context(), u.ID)
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "locked": locked, "main_size": game.MainSize})
+}
+
+func (s *Server) handleListAdd(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	var b idBody
+	if err := decode(r, &b); err != nil || b.TMDBID <= 0 {
+		apiError(w, http.StatusBadRequest, "Ogiltig film.")
+		return
+	}
+	if _, err := s.Movies.Ensure(r.Context(), b.TMDBID); err != nil {
+		handleErr(w, err)
+		return
+	}
+	if err := s.Game.Add(r.Context(), u.ID, b.TMDBID); err != nil {
+		handleErr(w, err)
+		return
+	}
+	s.handleList(w, r)
+}
+
+func pathID(r *http.Request, name string) int64 {
+	id, _ := strconv.ParseInt(r.PathValue(name), 10, 64)
+	return id
+}
+
+func (s *Server) handleListRemove(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	if err := s.Game.Remove(r.Context(), u.ID, pathID(r, "id")); err != nil {
+		handleErr(w, err)
+		return
+	}
+	s.handleList(w, r)
+}
+
+func (s *Server) handleListOrder(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	var b struct {
+		Order []int64 `json:"order"`
+	}
+	if err := decode(r, &b); err != nil {
+		apiError(w, http.StatusBadRequest, "Ogiltig ordning.")
+		return
+	}
+	if err := s.Game.Reorder(r.Context(), u.ID, b.Order); err != nil {
+		handleErr(w, err)
+		return
+	}
+	s.handleList(w, r)
+}
+
+func (s *Server) handleListLock(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	if err := s.Game.Lock(r.Context(), u.ID); err != nil {
+		handleErr(w, err)
+		return
+	}
+	s.handleState(w, r)
+}
+
+type drawJSON struct {
+	Round   int        `json:"round"`
+	Slot    int        `json:"slot"`
+	Mine    *movieCard `json:"mine"`
+	Theirs  *movieCard `json:"theirs"`
+	Winner  *movieCard `json:"winner"`
+	WonBy   string     `json:"won_by"` // me | them | both | none
+	Outcome string     `json:"outcome"`
+}
+
+func (s *Server) handleRecon(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	ctx := r.Context()
+	v, err := s.Game.Recon(ctx, u.ID)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	shared, _ := s.cards(ctx, v.Shared)
+	cands, _ := s.cards(ctx, v.Candidates)
+	mine := map[string]*movieCard{}
+	for sl, id := range v.Mine {
+		mine[strconv.Itoa(sl)] = s.cardOf(ctx, id)
+	}
+	draws := []drawJSON{}
+	for _, d := range v.Draws {
+		my, their := d.TMDB1, d.TMDB2
+		if v.MySlotIndex == 2 {
+			my, their = their, my
+		}
+		dj := drawJSON{Round: d.Round, Slot: d.Slot, Mine: s.cardOf(ctx, my), Theirs: s.cardOf(ctx, their),
+			Winner: s.cardOf(ctx, d.Winner), Outcome: d.Outcome, WonBy: "none"}
+		switch {
+		case d.Winner == 0:
+		case d.Outcome == "same":
+			dj.WonBy = "both"
+		case d.Winner == my:
+			dj.WonBy = "me"
+		default:
+			dj.WonBy = "them"
+		}
+		draws = append(draws, dj)
+	}
+	open := v.OpenSlots
+	if open == nil {
+		open = []int{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"other_name": s.otherName(ctx, u.Slot),
+		"phase":      v.State.Phase, "round": v.State.Round, "slots": v.State.Slots,
+		"shared": shared, "open_slots": open, "mine": mine, "submitted": v.Submitted,
+		"draws": draws, "candidates": cands,
+	})
+}
+
+func (s *Server) handlePropose(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	slot, err := strconv.Atoi(r.PathValue("slot"))
+	if err != nil {
+		apiError(w, http.StatusBadRequest, "Ogiltig plats.")
+		return
+	}
+	var b idBody
+	if err := decode(r, &b); err != nil || b.TMDBID <= 0 {
+		apiError(w, http.StatusBadRequest, "Ogiltig film.")
+		return
+	}
+	if _, err := s.Movies.Ensure(r.Context(), b.TMDBID); err != nil {
+		handleErr(w, err)
+		return
+	}
+	if err := s.Game.Propose(r.Context(), u.ID, slot, b.TMDBID); err != nil {
+		handleErr(w, err)
+		return
+	}
+	s.handleRecon(w, r)
+}
+
+func (s *Server) handleUnpropose(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	slot, err := strconv.Atoi(r.PathValue("slot"))
+	if err != nil {
+		apiError(w, http.StatusBadRequest, "Ogiltig plats.")
+		return
+	}
+	if err := s.Game.Unpropose(r.Context(), u.ID, slot); err != nil {
+		handleErr(w, err)
+		return
+	}
+	s.handleRecon(w, r)
+}
+
+func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	if err := s.Game.Submit(r.Context(), u.ID); err != nil {
+		handleErr(w, err)
+		return
+	}
+	s.handleRecon(w, r)
+}
+
+// otherName returns the other person's display name (names are not private).
+func (s *Server) otherName(ctx context.Context, mySlot int) string {
+	users, err := s.Auth.Users(ctx)
+	if err != nil {
+		return ""
+	}
+	for _, u := range users {
+		if u.Slot != mySlot {
+			return u.Name
+		}
+	}
+	return ""
+}

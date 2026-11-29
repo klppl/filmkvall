@@ -16,6 +16,7 @@ import (
 
 	"filmkvall/internal/auth"
 	"filmkvall/internal/config"
+	"filmkvall/internal/game"
 	"filmkvall/internal/mdblist"
 	"filmkvall/internal/movies"
 	"filmkvall/internal/tmdb"
@@ -31,6 +32,7 @@ type Server struct {
 	DB     *sql.DB
 	Auth   *auth.Store
 	Movies *movies.Service
+	Game   *game.Service
 	pages  map[string]*template.Template
 }
 
@@ -48,14 +50,14 @@ func New(cfg config.Config, db *sql.DB) (*Server, error) {
 		mc.BaseURL = cfg.MDBListBaseURL
 	}
 	s := &Server{Cfg: cfg, DB: db, Auth: auth.NewStore(db), Movies: movies.New(db, tc, mc, cfg.DataDir),
-		pages: map[string]*template.Template{}}
+		Game: game.New(db), pages: map[string]*template.Template{}}
 	funcs := template.FuncMap{
 		"initial": func(name string) string {
 			r, _ := utf8.DecodeRuneInString(name)
 			return strings.ToUpper(string(r))
 		},
 	}
-	for _, p := range []string{"pick", "login", "home"} {
+	for _, p := range []string{"pick", "login", "samla", "avstamning", "bradet", "bubblare", "sedda"} {
 		t, err := template.New("layout").Funcs(funcs).ParseFS(web.Templates, "templates/layout.html", "templates/"+p+".html")
 		if err != nil {
 			return nil, err
@@ -69,7 +71,11 @@ func New(cfg config.Config, db *sql.DB) (*Server, error) {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(web.Static, "static")
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	staticH := http.StripPrefix("/static/", http.FileServerFS(static))
+	mux.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		staticH.ServeHTTP(w, r)
+	}))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
 	mux.HandleFunc("GET /login", s.handlePick)
@@ -77,10 +83,28 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /login/{slot}", s.handleLoginPost)
 	mux.HandleFunc("POST /logout", s.handleLogout)
 
-	mux.Handle("GET /{$}", s.requireUser(http.HandlerFunc(s.handleHome)))
-	mux.Handle("GET /api/me", s.requireUser(http.HandlerFunc(s.handleAPIMe)))
-	mux.Handle("GET /api/search", s.requireUser(http.HandlerFunc(s.handleSearch)))
-	mux.Handle("GET /img/{size}/{name}", s.requireUser(http.HandlerFunc(s.handleImage)))
+	auth := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.requireUser(h)) }
+	auth("GET /{$}", s.handleHome)
+	for _, p := range []string{"samla", "avstamning", "bradet", "bubblare", "sedda"} {
+		auth("GET /"+p, s.page(p))
+	}
+	auth("GET /img/{size}/{name}", s.handleImage)
+
+	auth("GET /api/me", s.handleAPIMe)
+	auth("GET /api/state", s.handleState)
+	auth("GET /api/search", s.handleSearch)
+
+	auth("GET /api/list", s.handleList)
+	auth("POST /api/list", s.handleListAdd)
+	auth("DELETE /api/list/{id}", s.handleListRemove)
+	auth("PUT /api/list/order", s.handleListOrder)
+	auth("POST /api/list/lock", s.handleListLock)
+
+	auth("GET /api/recon", s.handleRecon)
+	auth("PUT /api/recon/proposals/{slot}", s.handlePropose)
+	auth("DELETE /api/recon/proposals/{slot}", s.handleUnpropose)
+	auth("POST /api/recon/submit", s.handleSubmit)
+	s.boardRoutes(auth)
 
 	return s.withUser(sameOrigin(mux))
 }
@@ -146,6 +170,11 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func (s *Server) render(w http.ResponseWriter, status int, page string, data map[string]any) {
 	data["App"] = config.AppName
+	if _, ok := data["Phase"]; !ok {
+		if st, err := s.Game.State(context.Background()); err == nil {
+			data["Phase"] = string(st.Phase)
+		}
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
