@@ -24,8 +24,7 @@ På filmkvällen skrapar ni fram en, och det är den ni ser.
 
 ## Kom igång
 
-Imagen `ghcr.io/klppl/filmkvall` finns för `amd64` och `arm64`. Paketet är privat, så
-logga in först med en GitHub-token som har `read:packages`: `docker login ghcr.io`.
+Imagen `ghcr.io/klppl/filmkvall` finns för `amd64` och `arm64`.
 
 ```yaml
 services:
