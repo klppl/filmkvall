@@ -18,7 +18,7 @@ const (
 	MaxList   = 150
 )
 
-// Phase is the global game phase.
+// Phase is a board's phase.
 type Phase string
 
 const (
@@ -106,21 +106,26 @@ type queryer interface {
 	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
 }
 
-// State is the global phase plus reconciliation counters.
+// State is a board's phase plus reconciliation counters.
 type State struct {
 	Phase Phase
 	Slots int
 	Round int
 }
 
-func getState(ctx context.Context, q queryer) (State, error) {
+func getState(ctx context.Context, q queryer, board int64) (State, error) {
 	var st State
-	err := q.QueryRowContext(ctx, `SELECT phase, slots, round FROM game WHERE id = 1`).Scan(&st.Phase, &st.Slots, &st.Round)
+	err := q.QueryRowContext(ctx, `SELECT phase, slots, round FROM boards WHERE id = ?`, board).Scan(&st.Phase, &st.Slots, &st.Round)
+	if errors.Is(err, sql.ErrNoRows) {
+		return st, ErrNotFound
+	}
 	return st, err
 }
 
-// State returns the global phase.
-func (s *Service) State(ctx context.Context) (State, error) { return getState(ctx, s.DB) }
+// State returns a board's phase.
+func (s *Service) State(ctx context.Context, board int64) (State, error) {
+	return getState(ctx, s.DB, board)
+}
 
 // userSlot returns the slot (1 or 2) of a user id.
 func userSlot(ctx context.Context, q queryer, uid int64) (int, error) {
@@ -132,10 +137,12 @@ func userSlot(ctx context.Context, q queryer, uid int64) (int, error) {
 	return slot, err
 }
 
-// userIDs returns the user ids by slot: [0] = slot 1, [1] = slot 2.
-func userIDs(ctx context.Context, q queryer) ([2]int64, error) {
+// userIDs returns a board's member ids by user slot: [0] = slot 1, [1] = slot 2.
+// Reconciliation is two-person; the pot's chosen_by mask is slot based.
+func userIDs(ctx context.Context, q queryer, board int64) ([2]int64, error) {
 	var ids [2]int64
-	rows, err := q.QueryContext(ctx, `SELECT id, slot FROM users ORDER BY slot`)
+	rows, err := q.QueryContext(ctx, `SELECT u.id, u.slot FROM board_members m JOIN users u ON u.id = m.user_id
+		WHERE m.board_id = ? ORDER BY u.slot`, board)
 	if err != nil {
 		return ids, err
 	}

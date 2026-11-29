@@ -14,6 +14,7 @@ På filmkvällen skrapar ni fram en, och det är den ni ser.
 - **Skrapa på riktigt.** Med fingret eller musen, eller tryck *Slumpa*.
 - **Allt inför kvällen.** Betyg, svenska streamingtjänster, trailer och vem som valde filmen.
 - **Byt ut.** Inte sugen? Ta en bubblare i stället.
+- **Flera bräden.** Ett med partnern, ett med kompisarna. Varje bräde har egna listor, lottning och bubblare.
 - **Blinda betyg.** Era betyg syns först när båda har röstat.
 
 | | |

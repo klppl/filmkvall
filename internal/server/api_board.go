@@ -10,16 +10,19 @@ import (
 
 const settingChosenBy = "show_chosen_by"
 
-func (s *Server) boardRoutes(auth func(string, http.HandlerFunc)) {
-	auth("GET /api/board", s.handleBoard)
-	auth("POST /api/board/random", s.handleBoardRandom)
-	auth("POST /api/board/tiles/{id}/reveal", s.handleReveal)
-	auth("GET /api/board/tiles/{id}", s.handleTile)
-	auth("POST /api/board/tiles/{id}/swap", s.handleSwap)
-	auth("GET /api/tonight", s.handleTonight)
-	auth("GET /api/pool", s.handlePool)
-	auth("POST /api/pool", s.handlePoolAdd)
-	auth("GET /api/history", s.handleHistory)
+func (s *Server) boardRoutes(auth, b func(string, http.HandlerFunc)) {
+	b("GET /api/b/{board}/board", s.handleBoard)
+	b("POST /api/b/{board}/board/random", s.handleBoardRandom)
+	b("POST /api/b/{board}/board/tiles/{id}/reveal", s.handleReveal)
+	b("GET /api/b/{board}/board/tiles/{id}", s.handleTile)
+	b("POST /api/b/{board}/board/tiles/{id}/swap", s.handleSwap)
+	b("GET /api/b/{board}/tonight", s.handleTonight)
+	b("GET /api/b/{board}/pool", s.handlePool)
+	b("POST /api/b/{board}/pool", s.handlePoolAdd)
+	b("GET /api/b/{board}/history", s.handleHistory)
+
+	// Global: seen films and ratings span all boards.
+	auth("GET /api/history", s.handleAllHistory)
 	auth("PUT /api/settings", s.handleSettings)
 	auth("GET /api/seen", s.handleSeen)
 	auth("POST /api/seen", s.handleSeenAdd)
@@ -43,8 +46,8 @@ type tonightJSON struct {
 	At     string `json:"at"`
 }
 
-func (s *Server) tonight(ctx context.Context) *tonightJSON {
-	t, ok, err := s.Game.Tonight(ctx)
+func (s *Server) tonight(ctx context.Context, board int64) *tonightJSON {
+	t, ok, err := s.Game.Tonight(ctx, board)
 	if err != nil || !ok {
 		return nil
 	}
@@ -57,7 +60,8 @@ func (s *Server) tonight(ctx context.Context) *tonightJSON {
 
 func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	tiles, err := s.Game.Tiles(ctx)
+	bd := boardFrom(ctx)
+	tiles, err := s.Game.Tiles(ctx, bd.ID)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -88,15 +92,15 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, tj)
 	}
-	pool, _ := s.Game.Pool(ctx)
+	pool, _ := s.Game.Pool(ctx, bd.ID)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"tiles": out, "tonight": s.tonight(ctx), "pool_count": len(pool),
+		"tiles": out, "tonight": s.tonight(ctx, bd.ID), "pool_count": len(pool),
 		"show_chosen_by": s.Game.Setting(ctx, settingChosenBy, true),
 	})
 }
 
 func (s *Server) handleBoardRandom(w http.ResponseWriter, r *http.Request) {
-	id, err := s.Game.RandomHidden(r.Context())
+	id, err := s.Game.RandomHidden(r.Context(), boardFrom(r.Context()).ID)
 	if err != nil {
 		if err == game.ErrNotFound {
 			apiError(w, http.StatusConflict, "Alla brickor är redan skrapade.")
@@ -110,7 +114,7 @@ func (s *Server) handleBoardRandom(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleReveal(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
-	film, err := s.Game.Reveal(r.Context(), u.ID, r.PathValue("id"))
+	film, err := s.Game.Reveal(r.Context(), boardFrom(r.Context()).ID, u.ID, r.PathValue("id"))
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -137,14 +141,14 @@ type fullJSON struct {
 	OtherName string `json:"other_name"`
 }
 
-func (s *Server) full(ctx context.Context, uid int64, slot int, tmdbID int64) (fullJSON, error) {
+func (s *Server) full(ctx context.Context, uid int64, slot int, board, tmdbID int64) (fullJSON, error) {
 	m, err := s.Movies.Full(ctx, tmdbID)
 	if err != nil {
 		return fullJSON{}, err
 	}
 	f := fullJSON{movieDetail: detail(m), OtherName: s.otherName(ctx, slot)}
 	if s.Game.Setting(ctx, settingChosenBy, true) {
-		f.ChosenBy = s.chosenByText(ctx, tmdbID)
+		f.ChosenBy = s.chosenByText(ctx, board, tmdbID)
 	}
 	if e, ok, err := s.Game.SeenStatus(ctx, uid, tmdbID); err == nil && ok {
 		f.Seen = &struct {
@@ -156,8 +160,8 @@ func (s *Server) full(ctx context.Context, uid int64, slot int, tmdbID int64) (f
 	return f, nil
 }
 
-func (s *Server) chosenByText(ctx context.Context, tmdbID int64) string {
-	mask := game.ChosenBy(ctx, s.DB, tmdbID)
+func (s *Server) chosenByText(ctx context.Context, board, tmdbID int64) string {
+	mask := game.ChosenBy(ctx, s.DB, board, tmdbID)
 	if mask == 3 {
 		return "båda"
 	}
@@ -172,12 +176,13 @@ func (s *Server) chosenByText(ctx context.Context, tmdbID int64) string {
 
 func (s *Server) handleTile(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
-	film, err := s.Game.RevealedFilm(r.Context(), r.PathValue("id"))
+	bd := boardFrom(r.Context())
+	film, err := s.Game.RevealedFilm(r.Context(), bd.ID, r.PathValue("id"))
 	if err != nil {
 		handleErr(w, err)
 		return
 	}
-	f, err := s.full(r.Context(), u.ID, u.Slot, film)
+	f, err := s.full(r.Context(), u.ID, u.Slot, bd.ID, film)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -197,12 +202,13 @@ func (s *Server) handleSwap(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	y, err := s.Game.Swap(r.Context(), u.ID, r.PathValue("id"), b.TMDBID)
+	bd := boardFrom(r.Context())
+	y, err := s.Game.Swap(r.Context(), bd.ID, u.ID, r.PathValue("id"), b.TMDBID)
 	if err != nil {
 		handleErr(w, err)
 		return
 	}
-	f, err := s.full(r.Context(), u.ID, u.Slot, y)
+	f, err := s.full(r.Context(), u.ID, u.Slot, bd.ID, y)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -212,7 +218,8 @@ func (s *Server) handleSwap(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleTonight(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
-	t, ok, err := s.Game.Tonight(r.Context())
+	bd := boardFrom(r.Context())
+	t, ok, err := s.Game.Tonight(r.Context(), bd.ID)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -221,7 +228,7 @@ func (s *Server) handleTonight(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"tonight": nil})
 		return
 	}
-	f, err := s.full(r.Context(), u.ID, u.Slot, t.TMDBID)
+	f, err := s.full(r.Context(), u.ID, u.Slot, bd.ID, t.TMDBID)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -233,7 +240,7 @@ func (s *Server) handleTonight(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePool(w http.ResponseWriter, r *http.Request) {
-	ids, err := s.Game.Pool(r.Context())
+	ids, err := s.Game.Pool(r.Context(), boardFrom(r.Context()).ID)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -257,16 +264,28 @@ func (s *Server) handlePoolAdd(w http.ResponseWriter, r *http.Request) {
 		handleErr(w, err)
 		return
 	}
-	if err := s.Game.AddBubblare(r.Context(), u.ID, b.TMDBID); err != nil {
+	if err := s.Game.AddBubblare(r.Context(), boardFrom(r.Context()).ID, u.ID, b.TMDBID); err != nil {
 		handleErr(w, err)
 		return
 	}
 	s.handlePool(w, r)
 }
 
+// handleHistory is one board's swap log.
 func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
+	sw, err := s.Game.Swaps(r.Context(), boardFrom(r.Context()).ID)
+	s.writeHistory(w, r, sw, err)
+}
+
+// handleAllHistory is the swap log of every board the caller is a member of.
+func (s *Server) handleAllHistory(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	sw, err := s.Game.AllSwaps(r.Context(), u.ID)
+	s.writeHistory(w, r, sw, err)
+}
+
+func (s *Server) writeHistory(w http.ResponseWriter, r *http.Request, sw []game.SwapEntry, err error) {
 	ctx := r.Context()
-	sw, err := s.Game.Swaps(ctx)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -281,10 +300,13 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		Chosen   *movieCard `json:"chosen"`
 		By       string     `json:"by"`
 		At       string     `json:"at"`
+		Board    string     `json:"board"`
+		BoardID  int64      `json:"board_id"`
 	}
 	out := []entry{}
 	for _, e := range sw {
-		out = append(out, entry{Rejected: s.cardOf(ctx, e.Rejected), Chosen: s.cardOf(ctx, e.Chosen), By: names[e.UserID], At: e.At})
+		out = append(out, entry{Rejected: s.cardOf(ctx, e.Rejected), Chosen: s.cardOf(ctx, e.Chosen), By: names[e.UserID], At: e.At,
+			Board: e.BoardName, BoardID: e.BoardID})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"swaps": out})
 }

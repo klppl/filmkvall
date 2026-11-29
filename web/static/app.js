@@ -2,6 +2,12 @@
 (function () {
   "use strict";
 
+  // Board pages live under /b/{id}/; their API under /api/b/{id}/.
+  const boardMatch = location.pathname.match(/^\/b\/(\d+)\//);
+  const boardBase = boardMatch ? "/b/" + boardMatch[1] : "";
+  const page = (p) => boardBase + "/" + p; // page("bradet") -> /b/3/bradet
+  const bapi = (p) => "/api" + boardBase + p; // bapi("/list") -> /api/b/3/list
+
   async function api(method, url, body) {
     const opt = { method, headers: { Accept: "application/json" }, credentials: "same-origin" };
     if (body !== undefined) {
@@ -159,7 +165,7 @@
     function render(results) {
       if (!results.length) { list.replaceChildren(h("li.results-empty", "Inga träffar.")); return; }
       list.replaceChildren(...results.map((c) => {
-        const added = opts.isAdded ? opts.isAdded(c) : c.in_list;
+        const added = opts.isAdded ? opts.isAdded(c) : false;
         const btn = h("button.add-btn", { type: "button", "aria-label": (added ? "Tillagd: " : (opts.actionLabel || "Lägg till ")) + c.title, disabled: added },
           svg(added ? ICON.check : ICON.plus));
         btn.addEventListener("click", async () => {
@@ -196,5 +202,5 @@
     }).finally(() => app.removeAttribute("aria-busy"));
   }
 
-  window.FK = { api, h, svg, ICON, toast, haptic, reducedMotion, sheet, confirmSheet, poster, sub, searchBox, fmtDate, mount };
+  window.FK = { api, bapi, page, h, svg, ICON, toast, haptic, reducedMotion, sheet, confirmSheet, poster, sub, searchBox, fmtDate, mount };
 })();

@@ -1,0 +1,38 @@
+{{define "content"}}
+<section class="head">
+  <p class="eyebrow">Era filmkvällar</p>
+  <h1 class="h1">Bräden</h1>
+  <p class="lede">Varje bräde har egna listor, egen lottning och egna bubblare. Sedda filmer och betyg delas mellan alla.</p>
+</section>
+
+<form method="post" action="/brader" class="board-new">
+  <label class="field">
+    <span>Nytt bräde</span>
+    <input type="text" name="name" value="{{.Name}}" required maxlength="{{.MaxName}}" placeholder="T.ex. Fredagsfilm" autocomplete="off">
+  </label>
+  <button type="submit" class="btn">Skapa bräde</button>
+</form>
+{{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+
+<section class="section boards" aria-label="Alla bräden">
+  {{range .Boards}}
+  <article class="board-card{{if .Done}} is-done{{end}}">
+    <div class="board-card-head">
+      <h2 class="h3"><a class="board-card-link" href="/b/{{.ID}}/">{{.Name}}</a></h2>
+      <span class="chip{{if .Chip}} {{.Chip}}{{end}}">{{.Status}}</span>
+    </div>
+    {{if eq .Phase "board"}}
+    <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Revealed}}" aria-label="Skrapade brickor"><i style="width: {{.Pct}}%"></i></div>
+    {{end}}
+    <p class="board-card-meta muted">
+      Skapat {{.Date}}{{if eq .Phase "collect"}} · {{if .Locked}}Du har låst din lista{{else}}Din lista är inte låst{{end}}{{end}}
+    </p>
+    {{if eq .Phase "board"}}
+    <a class="btn-quiet board-card-extra" href="/b/{{.ID}}/avstamning">Visa lottningen</a>
+    {{end}}
+  </article>
+  {{else}}
+  <div class="empty">Inga bräden än. Ge ert första ett namn ovan.</div>
+  {{end}}
+</section>
+{{end}}

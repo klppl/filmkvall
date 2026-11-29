@@ -6,90 +6,92 @@ import (
 	"errors"
 )
 
-// List returns the user's own list as ordered TMDB ids.
-func (s *Service) List(ctx context.Context, uid int64) ([]int64, error) {
-	return int64s(ctx, s.DB, `SELECT tmdb_id FROM list_items WHERE user_id = ? ORDER BY position`, uid)
+// List returns the user's own list on a board as ordered TMDB ids.
+func (s *Service) List(ctx context.Context, board, uid int64) ([]int64, error) {
+	return int64s(ctx, s.DB, `SELECT tmdb_id FROM list_items WHERE board_id = ? AND user_id = ? ORDER BY position`, board, uid)
 }
 
-// Locked reports whether the user has locked their list.
-func (s *Service) Locked(ctx context.Context, uid int64) (bool, error) {
-	var at sql.NullString
-	err := s.DB.QueryRowContext(ctx, `SELECT locked_at FROM users WHERE id = ?`, uid).Scan(&at)
-	return at.Valid, err
+// Locked reports whether the user has locked their list on a board.
+func (s *Service) Locked(ctx context.Context, board, uid int64) (bool, error) {
+	return lockedTx(ctx, s.DB, board, uid)
 }
 
-func lockedTx(ctx context.Context, q queryer, uid int64) (bool, error) {
+// lockedTx also acts as the membership check for list operations: a
+// non-member has no board_members row and gets ErrNotFound.
+func lockedTx(ctx context.Context, q queryer, board, uid int64) (bool, error) {
 	var at sql.NullString
-	err := q.QueryRowContext(ctx, `SELECT locked_at FROM users WHERE id = ?`, uid).Scan(&at)
+	err := q.QueryRowContext(ctx, `SELECT locked_at FROM board_members WHERE board_id = ? AND user_id = ?`, board, uid).Scan(&at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, ErrNotFound
 	}
 	return at.Valid, err
 }
 
-// Add appends a cached movie to the user's list.
-func (s *Service) Add(ctx context.Context, uid, tmdbID int64) error {
+func requireUnlocked(ctx context.Context, q queryer, board, uid int64) error {
+	l, err := lockedTx(ctx, q, board, uid)
+	if err != nil {
+		return err
+	}
+	if l {
+		return ErrLocked
+	}
+	return nil
+}
+
+// Add appends a cached movie to the user's list on a board.
+func (s *Service) Add(ctx context.Context, board, uid, tmdbID int64) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		if l, err := lockedTx(ctx, tx, uid); err != nil || l {
-			if err != nil {
-				return err
-			}
-			return ErrLocked
+		if err := requireUnlocked(ctx, tx, board, uid); err != nil {
+			return err
 		}
-		if dup, err := exists(ctx, tx, `SELECT 1 FROM list_items WHERE user_id = ? AND tmdb_id = ?`, uid, tmdbID); err != nil || dup {
+		if dup, err := exists(ctx, tx, `SELECT 1 FROM list_items WHERE board_id = ? AND user_id = ? AND tmdb_id = ?`, board, uid, tmdbID); err != nil || dup {
 			if err != nil {
 				return err
 			}
 			return ErrDuplicate
 		}
 		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM list_items WHERE user_id = ?`, uid).Scan(&n); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM list_items WHERE board_id = ? AND user_id = ?`, board, uid).Scan(&n); err != nil {
 			return err
 		}
 		if n >= MaxList {
 			return ErrListFull
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO list_items(user_id, tmdb_id, position) VALUES (?, ?, ?)`, uid, tmdbID, n)
+		_, err := tx.ExecContext(ctx, `INSERT INTO list_items(board_id, user_id, tmdb_id, position) VALUES (?, ?, ?, ?)`, board, uid, tmdbID, n)
 		return err
 	})
 }
 
 // Remove deletes a movie from the user's list and closes the gap.
-func (s *Service) Remove(ctx context.Context, uid, tmdbID int64) error {
+func (s *Service) Remove(ctx context.Context, board, uid, tmdbID int64) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		if l, err := lockedTx(ctx, tx, uid); err != nil || l {
-			if err != nil {
-				return err
-			}
-			return ErrLocked
+		if err := requireUnlocked(ctx, tx, board, uid); err != nil {
+			return err
 		}
 		var pos int
-		err := tx.QueryRowContext(ctx, `SELECT position FROM list_items WHERE user_id = ? AND tmdb_id = ?`, uid, tmdbID).Scan(&pos)
+		err := tx.QueryRowContext(ctx, `SELECT position FROM list_items WHERE board_id = ? AND user_id = ? AND tmdb_id = ?`, board, uid, tmdbID).Scan(&pos)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM list_items WHERE user_id = ? AND tmdb_id = ?`, uid, tmdbID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM list_items WHERE board_id = ? AND user_id = ? AND tmdb_id = ?`, board, uid, tmdbID); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE list_items SET position = position - 1 WHERE user_id = ? AND position > ?`, uid, pos)
+		_, err = tx.ExecContext(ctx, `UPDATE list_items SET position = position - 1 WHERE board_id = ? AND user_id = ? AND position > ?`, board, uid, pos)
 		return err
 	})
 }
 
 // Reorder sets the order of the user's list; order must be a permutation of
 // the current list.
-func (s *Service) Reorder(ctx context.Context, uid int64, order []int64) error {
+func (s *Service) Reorder(ctx context.Context, board, uid int64, order []int64) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		if l, err := lockedTx(ctx, tx, uid); err != nil || l {
-			if err != nil {
-				return err
-			}
-			return ErrLocked
+		if err := requireUnlocked(ctx, tx, board, uid); err != nil {
+			return err
 		}
-		cur, err := int64s(ctx, tx, `SELECT tmdb_id FROM list_items WHERE user_id = ?`, uid)
+		cur, err := int64s(ctx, tx, `SELECT tmdb_id FROM list_items WHERE board_id = ? AND user_id = ?`, board, uid)
 		if err != nil {
 			return err
 		}
@@ -108,7 +110,7 @@ func (s *Service) Reorder(ctx context.Context, uid int64, order []int64) error {
 			seen[id] = true
 		}
 		for i, id := range order {
-			if _, err := tx.ExecContext(ctx, `UPDATE list_items SET position = ? WHERE user_id = ? AND tmdb_id = ?`, i, uid, id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE list_items SET position = ? WHERE board_id = ? AND user_id = ? AND tmdb_id = ?`, i, board, uid, id); err != nil {
 				return err
 			}
 		}
@@ -117,38 +119,35 @@ func (s *Service) Reorder(ctx context.Context, uid int64, order []int64) error {
 }
 
 // Lock finalises the user's list (needs at least MainSize films). When the
-// second user locks, reconciliation starts in the same transaction.
-func (s *Service) Lock(ctx context.Context, uid int64) error {
+// last member locks, reconciliation starts in the same transaction.
+func (s *Service) Lock(ctx context.Context, board, uid int64) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		st, err := getState(ctx, tx)
+		if err := requireUnlocked(ctx, tx, board, uid); err != nil {
+			return err
+		}
+		st, err := getState(ctx, tx, board)
 		if err != nil {
 			return err
 		}
 		if st.Phase != PhaseCollect {
 			return ErrWrongPhase
 		}
-		if l, err := lockedTx(ctx, tx, uid); err != nil || l {
-			if err != nil {
-				return err
-			}
-			return ErrLocked
-		}
 		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM list_items WHERE user_id = ?`, uid).Scan(&n); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM list_items WHERE board_id = ? AND user_id = ?`, board, uid).Scan(&n); err != nil {
 			return err
 		}
 		if n < MainSize {
 			return ErrTooFew
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET locked_at = ? WHERE id = ?`, s.now(), uid); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE board_members SET locked_at = ? WHERE board_id = ? AND user_id = ?`, s.now(), board, uid); err != nil {
 			return err
 		}
 		var unlocked int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE locked_at IS NULL`).Scan(&unlocked); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM board_members WHERE board_id = ? AND locked_at IS NULL`, board).Scan(&unlocked); err != nil {
 			return err
 		}
 		if unlocked == 0 {
-			return s.startReconciliation(ctx, tx)
+			return s.startReconciliation(ctx, tx, board)
 		}
 		return nil
 	})

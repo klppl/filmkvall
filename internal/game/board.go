@@ -23,14 +23,14 @@ func (s *Service) shuffle(ids []int64) {
 }
 
 // buildBoard shuffles the pot once and persists the layout.
-func (s *Service) buildBoard(ctx context.Context, tx *sql.Tx) error {
-	ids, err := int64s(ctx, tx, `SELECT tmdb_id FROM pot ORDER BY tmdb_id`)
+func (s *Service) buildBoard(ctx context.Context, tx *sql.Tx, board int64) error {
+	ids, err := int64s(ctx, tx, `SELECT tmdb_id FROM pot WHERE board_id = ? ORDER BY tmdb_id`, board)
 	if err != nil {
 		return err
 	}
 	s.shuffle(ids)
 	for pos, id := range ids {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO board_tiles(id, position, tmdb_id) VALUES (?, ?, ?)`, tileID(), pos, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO board_tiles(id, board_id, position, tmdb_id) VALUES (?, ?, ?, ?)`, tileID(), board, pos, id); err != nil {
 			return err
 		}
 	}
@@ -46,8 +46,8 @@ type Tile struct {
 	Revealed bool
 }
 
-func (s *Service) requireBoard(ctx context.Context, q queryer) error {
-	st, err := getState(ctx, q)
+func (s *Service) requireBoard(ctx context.Context, q queryer, board int64) error {
+	st, err := getState(ctx, q, board)
 	if err != nil {
 		return err
 	}
@@ -57,12 +57,12 @@ func (s *Service) requireBoard(ctx context.Context, q queryer) error {
 	return nil
 }
 
-// Tiles returns all tiles in position order.
-func (s *Service) Tiles(ctx context.Context) ([]Tile, error) {
-	if err := s.requireBoard(ctx, s.DB); err != nil {
+// Tiles returns all tiles of a board in position order.
+func (s *Service) Tiles(ctx context.Context, board int64) ([]Tile, error) {
+	if err := s.requireBoard(ctx, s.DB, board); err != nil {
 		return nil, err
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, position, tmdb_id, revealed_at IS NOT NULL FROM board_tiles ORDER BY position`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, position, tmdb_id, revealed_at IS NOT NULL FROM board_tiles WHERE board_id = ? ORDER BY position`, board)
 	if err != nil {
 		return nil, err
 	}
@@ -79,11 +79,11 @@ func (s *Service) Tiles(ctx context.Context) ([]Tile, error) {
 }
 
 // RandomHidden picks a random unrevealed tile id.
-func (s *Service) RandomHidden(ctx context.Context) (string, error) {
-	if err := s.requireBoard(ctx, s.DB); err != nil {
+func (s *Service) RandomHidden(ctx context.Context, board int64) (string, error) {
+	if err := s.requireBoard(ctx, s.DB, board); err != nil {
 		return "", err
 	}
-	ids, err := strs(ctx, s.DB, `SELECT id FROM board_tiles WHERE revealed_at IS NULL ORDER BY position`)
+	ids, err := strs(ctx, s.DB, `SELECT id FROM board_tiles WHERE board_id = ? AND revealed_at IS NULL ORDER BY position`, board)
 	if err != nil {
 		return "", err
 	}
@@ -112,34 +112,37 @@ func strs(ctx context.Context, q queryer, query string, args ...any) ([]string, 
 
 // Reveal scratches a tile open and makes its film tonight's film. Revealing
 // an already revealed tile just returns its film.
-func (s *Service) Reveal(ctx context.Context, uid int64, tile string) (int64, error) {
+func (s *Service) Reveal(ctx context.Context, board, uid int64, tile string) (int64, error) {
 	var film int64
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		if err := s.requireBoard(ctx, tx); err != nil {
+		if err := requireMember(ctx, tx, board, uid); err != nil {
+			return err
+		}
+		if err := s.requireBoard(ctx, tx, board); err != nil {
 			return err
 		}
 		var revealed bool
-		err := tx.QueryRowContext(ctx, `SELECT tmdb_id, revealed_at IS NOT NULL FROM board_tiles WHERE id = ?`, tile).Scan(&film, &revealed)
+		err := tx.QueryRowContext(ctx, `SELECT tmdb_id, revealed_at IS NOT NULL FROM board_tiles WHERE board_id = ? AND id = ?`, board, tile).Scan(&film, &revealed)
 		if err == sql.ErrNoRows {
 			return ErrNotFound
 		}
 		if err != nil || revealed {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE board_tiles SET revealed_at = ?, revealed_by = ? WHERE id = ?`, s.now(), uid, tile); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE board_tiles SET revealed_at = ?, revealed_by = ? WHERE board_id = ? AND id = ?`, s.now(), uid, board, tile); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO tonight(tmdb_id, source, user_id) VALUES (?, 'board', ?)`, film, uid)
+		_, err = tx.ExecContext(ctx, `INSERT INTO tonight(board_id, tmdb_id, source, user_id) VALUES (?, ?, 'board', ?)`, board, film, uid)
 		return err
 	})
 	return film, err
 }
 
 // RevealedFilm returns the film of a revealed tile, or ErrHidden.
-func (s *Service) RevealedFilm(ctx context.Context, tile string) (int64, error) {
+func (s *Service) RevealedFilm(ctx context.Context, board int64, tile string) (int64, error) {
 	var film int64
 	var revealed bool
-	err := s.DB.QueryRowContext(ctx, `SELECT tmdb_id, revealed_at IS NOT NULL FROM board_tiles WHERE id = ?`, tile).Scan(&film, &revealed)
+	err := s.DB.QueryRowContext(ctx, `SELECT tmdb_id, revealed_at IS NOT NULL FROM board_tiles WHERE board_id = ? AND id = ?`, board, tile).Scan(&film, &revealed)
 	if err == sql.ErrNoRows {
 		return 0, ErrNotFound
 	}
@@ -152,33 +155,36 @@ func (s *Service) RevealedFilm(ctx context.Context, tile string) (int64, error) 
 	return film, nil
 }
 
-// Pool returns the shared bubblare pool (only once the board exists).
-func (s *Service) Pool(ctx context.Context) ([]int64, error) {
-	if err := s.requireBoard(ctx, s.DB); err != nil {
+// Pool returns a board's shared bubblare pool (only once the board exists).
+func (s *Service) Pool(ctx context.Context, board int64) ([]int64, error) {
+	if err := s.requireBoard(ctx, s.DB, board); err != nil {
 		return nil, err
 	}
-	return int64s(ctx, s.DB, `SELECT tmdb_id FROM bubblare ORDER BY added_at, rowid`)
+	return int64s(ctx, s.DB, `SELECT tmdb_id FROM bubblare WHERE board_id = ? ORDER BY added_at, rowid`, board)
 }
 
 // AddBubblare adds a film to the shared pool.
-func (s *Service) AddBubblare(ctx context.Context, uid, tmdbID int64) error {
+func (s *Service) AddBubblare(ctx context.Context, board, uid, tmdbID int64) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		if err := s.requireBoard(ctx, tx); err != nil {
+		if err := requireMember(ctx, tx, board, uid); err != nil {
 			return err
 		}
-		if on, err := exists(ctx, tx, `SELECT 1 FROM board_tiles WHERE tmdb_id = ?`, tmdbID); err != nil || on {
+		if err := s.requireBoard(ctx, tx, board); err != nil {
+			return err
+		}
+		if on, err := exists(ctx, tx, `SELECT 1 FROM board_tiles WHERE board_id = ? AND tmdb_id = ?`, board, tmdbID); err != nil || on {
 			if err != nil {
 				return err
 			}
 			return ErrOnBoard
 		}
-		if in, err := exists(ctx, tx, `SELECT 1 FROM bubblare WHERE tmdb_id = ?`, tmdbID); err != nil || in {
+		if in, err := exists(ctx, tx, `SELECT 1 FROM bubblare WHERE board_id = ? AND tmdb_id = ?`, board, tmdbID); err != nil || in {
 			if err != nil {
 				return err
 			}
 			return ErrInPool
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO bubblare(tmdb_id, source, added_by) VALUES (?, 'added', ?)`, tmdbID, uid)
+		_, err := tx.ExecContext(ctx, `INSERT INTO bubblare(board_id, tmdb_id, source, added_by) VALUES (?, ?, 'added', ?)`, board, tmdbID, uid)
 		return err
 	})
 }
@@ -188,15 +194,18 @@ func (s *Service) AddBubblare(ctx context.Context, uid, tmdbID int64) error {
 // again and all hidden tiles (including X) are reshuffled among the hidden
 // positions with fresh ids, so X lands somewhere new and cannot be tracked.
 // The board keeps 50 tiles.
-func (s *Service) Swap(ctx context.Context, uid int64, tile string, y int64) (int64, error) {
+func (s *Service) Swap(ctx context.Context, board, uid int64, tile string, y int64) (int64, error) {
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
-		if err := s.requireBoard(ctx, tx); err != nil {
+		if err := requireMember(ctx, tx, board, uid); err != nil {
+			return err
+		}
+		if err := s.requireBoard(ctx, tx, board); err != nil {
 			return err
 		}
 		var x int64
 		var revealed bool
 		var xPos int
-		err := tx.QueryRowContext(ctx, `SELECT tmdb_id, position, revealed_at IS NOT NULL FROM board_tiles WHERE id = ?`, tile).Scan(&x, &xPos, &revealed)
+		err := tx.QueryRowContext(ctx, `SELECT tmdb_id, position, revealed_at IS NOT NULL FROM board_tiles WHERE board_id = ? AND id = ?`, board, tile).Scan(&x, &xPos, &revealed)
 		if err == sql.ErrNoRows {
 			return ErrNotFound
 		}
@@ -206,7 +215,7 @@ func (s *Service) Swap(ctx context.Context, uid int64, tile string, y int64) (in
 		if !revealed {
 			return ErrNotRevealed
 		}
-		pool, err := int64s(ctx, tx, `SELECT tmdb_id FROM bubblare ORDER BY added_at, rowid`)
+		pool, err := int64s(ctx, tx, `SELECT tmdb_id FROM bubblare WHERE board_id = ? ORDER BY added_at, rowid`, board)
 		if err != nil {
 			return err
 		}
@@ -224,19 +233,19 @@ func (s *Service) Swap(ctx context.Context, uid int64, tile string, y int64) (in
 				return ErrNotFound
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM bubblare WHERE tmdb_id = ?`, y); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM bubblare WHERE board_id = ? AND tmdb_id = ?`, board, y); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO tonight(tmdb_id, source, user_id) VALUES (?, 'bubblare', ?)`, y, uid); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO tonight(board_id, tmdb_id, source, user_id) VALUES (?, ?, 'bubblare', ?)`, board, y, uid); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO swaps(rejected, chosen, user_id) VALUES (?, ?, ?)`, x, y, uid); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO swaps(board_id, rejected, chosen, user_id) VALUES (?, ?, ?, ?)`, board, x, y, uid); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE board_tiles SET revealed_at = NULL, revealed_by = NULL WHERE id = ?`, tile); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE board_tiles SET revealed_at = NULL, revealed_by = NULL WHERE board_id = ? AND id = ?`, board, tile); err != nil {
 			return err
 		}
-		return s.reshuffleHidden(ctx, tx, x, xPos)
+		return s.reshuffleHidden(ctx, tx, board, x, xPos)
 	})
 	if err != nil {
 		return 0, err
@@ -244,8 +253,8 @@ func (s *Service) Swap(ctx context.Context, uid int64, tile string, y int64) (in
 	return y, nil
 }
 
-func (s *Service) reshuffleHidden(ctx context.Context, tx *sql.Tx, x int64, xPos int) error {
-	rows, err := tx.QueryContext(ctx, `SELECT position, tmdb_id FROM board_tiles WHERE revealed_at IS NULL ORDER BY position`)
+func (s *Service) reshuffleHidden(ctx context.Context, tx *sql.Tx, board, x int64, xPos int) error {
+	rows, err := tx.QueryContext(ctx, `SELECT position, tmdb_id FROM board_tiles WHERE board_id = ? AND revealed_at IS NULL ORDER BY position`, board)
 	if err != nil {
 		return err
 	}
@@ -274,11 +283,11 @@ func (s *Service) reshuffleHidden(ctx context.Context, tx *sql.Tx, x int64, xPos
 			break
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM board_tiles WHERE revealed_at IS NULL`); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM board_tiles WHERE board_id = ? AND revealed_at IS NULL`, board); err != nil {
 		return err
 	}
 	for i, f := range films {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO board_tiles(id, position, tmdb_id) VALUES (?, ?, ?)`, tileID(), positions[i], f); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO board_tiles(id, board_id, position, tmdb_id) VALUES (?, ?, ?, ?)`, tileID(), board, positions[i], f); err != nil {
 			return err
 		}
 	}
@@ -292,10 +301,10 @@ type TonightFilm struct {
 	At     string
 }
 
-// Tonight returns the latest tonight record, if any.
-func (s *Service) Tonight(ctx context.Context) (TonightFilm, bool, error) {
+// Tonight returns a board's latest tonight record, if any.
+func (s *Service) Tonight(ctx context.Context, board int64) (TonightFilm, bool, error) {
 	var t TonightFilm
-	err := s.DB.QueryRowContext(ctx, `SELECT tmdb_id, source, created_at FROM tonight ORDER BY id DESC LIMIT 1`).Scan(&t.TMDBID, &t.Source, &t.At)
+	err := s.DB.QueryRowContext(ctx, `SELECT tmdb_id, source, created_at FROM tonight WHERE board_id = ? ORDER BY id DESC LIMIT 1`, board).Scan(&t.TMDBID, &t.Source, &t.At)
 	if err == sql.ErrNoRows {
 		return t, false, nil
 	}
@@ -307,11 +316,23 @@ type SwapEntry struct {
 	Rejected, Chosen int64
 	UserID           int64
 	At               string
+	BoardID          int64
+	BoardName        string
 }
 
-// Swaps returns the swap log, newest first.
-func (s *Service) Swaps(ctx context.Context) ([]SwapEntry, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT rejected, chosen, COALESCE(user_id, 0), created_at FROM swaps ORDER BY id DESC LIMIT 100`)
+// Swaps returns a board's swap log, newest first.
+func (s *Service) Swaps(ctx context.Context, board int64) ([]SwapEntry, error) {
+	return s.swaps(ctx, `WHERE w.board_id = ?`, board)
+}
+
+// AllSwaps returns the swap log of every board uid is a member of, newest first.
+func (s *Service) AllSwaps(ctx context.Context, uid int64) ([]SwapEntry, error) {
+	return s.swaps(ctx, `JOIN board_members m ON m.board_id = w.board_id AND m.user_id = ?`, uid)
+}
+
+func (s *Service) swaps(ctx context.Context, filter string, arg int64) ([]SwapEntry, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT w.rejected, w.chosen, COALESCE(w.user_id, 0), w.created_at, b.id, b.name
+		FROM swaps w JOIN boards b ON b.id = w.board_id `+filter+` ORDER BY w.id DESC LIMIT 100`, arg)
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +340,7 @@ func (s *Service) Swaps(ctx context.Context) ([]SwapEntry, error) {
 	var out []SwapEntry
 	for rows.Next() {
 		var e SwapEntry
-		if err := rows.Scan(&e.Rejected, &e.Chosen, &e.UserID, &e.At); err != nil {
+		if err := rows.Scan(&e.Rejected, &e.Chosen, &e.UserID, &e.At, &e.BoardID, &e.BoardName); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
