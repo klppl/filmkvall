@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"log"
 	"net/http"
 	"os"
@@ -17,7 +18,23 @@ import (
 )
 
 func main() {
+	health := flag.Bool("healthcheck", false, "check that the server on $PORT answers, then exit")
+	flag.Parse()
 	cfg := config.Load()
+	if *health {
+		c := http.Client{Timeout: 3 * time.Second}
+		resp, err := c.Get("http://127.0.0.1:" + cfg.Port + "/healthz")
+		if err != nil || resp.StatusCode != http.StatusOK {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	if cfg.TMDBAPIKey == "" {
+		log.Printf("warning: TMDB_API_KEY is not set; search will not work")
+	}
+	if cfg.MDBListKey == "" {
+		log.Printf("note: MDBLIST_API_KEY is not set; ratings are skipped")
+	}
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		log.Fatalf("data dir: %v", err)
 	}

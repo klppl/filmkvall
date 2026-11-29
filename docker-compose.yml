@@ -1,0 +1,22 @@
+services:
+  filmkvall:
+    build: .
+    image: filmkvall:latest
+    container_name: filmkvall
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      # Put the real values in a .env file next to this file (never commit it).
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      MDBLIST_API_KEY: ${MDBLIST_API_KEY:-}
+      USER1_NAME: ${USER1_NAME:-Alexander}
+      USER2_NAME: ${USER2_NAME:-Malin}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      DATA_DIR: /data
+      PORT: "8080"
+    volumes:
+      - filmkvall-data:/data
+
+volumes:
+  filmkvall-data:
