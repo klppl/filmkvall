@@ -17,7 +17,7 @@
 <header class="topbar">
   <a class="wordmark" href="/"><svg class="wordmark-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5V6a1.5 1.5 0 0 1 1.5-1.5h15A1.5 1.5 0 0 1 21 6v1.5a2.5 2.5 0 0 0 0 5V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-5.5a2.5 2.5 0 0 0 0-5z"/><path d="M15 4.5v15" stroke-dasharray="1.6 1.6"/></svg>{{.App}}</a>
   <form method="post" action="/logout" class="topbar-user">
-    <span class="who" aria-label="Inloggad som {{.User.Name}}">{{.User.Name}}</span>
+    <a class="who" href="/installningar" aria-label="Inställningar"{{if eq .Active "installningar"}} aria-current="page"{{end}}>{{.User.Name}}</a>
     <button type="submit" class="btn-quiet">Logga ut</button>
   </form>
 </header>

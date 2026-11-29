@@ -74,7 +74,7 @@ func (lc *leakChecker) check(where, body string) {
 func (lc *leakChecker) sweep(c *http.Client, base string, extra ...string) {
 	lc.t.Helper()
 	paths := append([]string{"/api/state", "/api/list", "/api/recon", "/api/board", "/api/pool", "/api/tonight",
-		"/api/history", "/api/seen", "/api/me", "/samla", "/avstamning", "/bradet", "/bubblare", "/sedda"}, extra...)
+		"/api/history", "/api/seen", "/api/me", "/samla", "/avstamning", "/bradet", "/bubblare", "/sedda", "/installningar"}, extra...)
 	for _, p := range paths {
 		_, body := doJSON(lc.t, c, "GET", base+p, nil)
 		lc.check(p, body)
@@ -229,6 +229,12 @@ func TestAPINeverLeaksOtherListOrHiddenTiles(t *testing.T) {
 	if strings.Contains(raw, firstTile) {
 		t.Fatal("old tile id still on the board after swap")
 	}
+	code, body = doJSON(t, a, "PUT", base+"/api/me/name", map[string]string{"name": "Alex"})
+	if code != http.StatusOK {
+		t.Fatalf("rename: %d %s", code, body)
+	}
+	hiddenB.check("PUT /api/me/name", body)
+	again.check("PUT /api/me/name", body)
 }
 
 var _ = httptest.NewServer

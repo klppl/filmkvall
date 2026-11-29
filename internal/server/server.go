@@ -61,7 +61,7 @@ func New(cfg config.Config, db *sql.DB) (*Server, error) {
 		},
 	}
 	s.assetV = staticVersion()
-	for _, p := range []string{"pick", "login", "samla", "avstamning", "bradet", "bubblare", "sedda"} {
+	for _, p := range []string{"pick", "login", "samla", "avstamning", "bradet", "bubblare", "sedda", "installningar"} {
 		t, err := template.New("layout").Funcs(funcs).ParseFS(web.Templates, "templates/layout.html", "templates/"+p+".html")
 		if err != nil {
 			return nil, err
@@ -89,12 +89,13 @@ func (s *Server) Handler() http.Handler {
 
 	auth := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.requireUser(h)) }
 	auth("GET /{$}", s.handleHome)
-	for _, p := range []string{"samla", "avstamning", "bradet", "bubblare", "sedda"} {
+	for _, p := range []string{"samla", "avstamning", "bradet", "bubblare", "sedda", "installningar"} {
 		auth("GET /"+p, s.page(p))
 	}
 	auth("GET /img/{size}/{name}", s.handleImage)
 
 	auth("GET /api/me", s.handleAPIMe)
+	auth("PUT /api/me/name", s.handleAPIMeName)
 	auth("GET /api/state", s.handleState)
 	auth("GET /api/search", s.handleSearch)
 
@@ -154,6 +155,10 @@ func sameOrigin(next http.Handler) http.Handler {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if o := r.Header.Get("Origin"); o != "" && o != "null" {
 				if u, err := url.Parse(o); err != nil || u.Host != r.Host {
+					if strings.HasPrefix(r.URL.Path, "/api/") {
+						apiError(w, http.StatusForbidden, "Fel ursprung.")
+						return
+					}
 					http.Error(w, "fel ursprung", http.StatusForbidden)
 					return
 				}

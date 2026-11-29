@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -23,6 +24,7 @@ var (
 	ErrNoPassword    = errors.New("auth: password not set yet")
 	ErrAlreadySet    = errors.New("auth: password already set")
 	ErrPasswordShort = errors.New("auth: password too short")
+	ErrNameTaken     = errors.New("auth: name already taken")
 )
 
 // User is one of the two fixed slots.
@@ -42,12 +44,12 @@ type Store struct {
 // NewStore returns a Store using the real clock.
 func NewStore(db *sql.DB) *Store { return &Store{DB: db, Now: time.Now} }
 
-// EnsureUsers creates the two user slots if missing and keeps their names in
-// sync with configuration (so renaming via env works).
+// EnsureUsers creates missing user slots and syncs names that have not been customized.
 func (s *Store) EnsureUsers(ctx context.Context, name1, name2 string) error {
 	for slot, name := range map[int]string{1: name1, 2: name2} {
 		_, err := s.DB.ExecContext(ctx, `INSERT INTO users(slot, name) VALUES (?, ?)
-			ON CONFLICT(slot) DO UPDATE SET name = excluded.name WHERE users.name <> excluded.name`, slot, name)
+			ON CONFLICT(slot) DO UPDATE SET name = excluded.name
+			WHERE users.name_custom = 0 AND users.name <> excluded.name`, slot, name)
 		if err != nil {
 			return err
 		}
@@ -92,6 +94,32 @@ func (s *Store) UserBySlot(ctx context.Context, slot int) (User, error) {
 // UserByID looks up a user by id.
 func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
 	return scanUser(s.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ?`, id))
+}
+
+// RenameUser saves a custom display name if the other slot does not use it.
+func (s *Store) RenameUser(ctx context.Context, userID int64, name string) (User, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return User{}, err
+	}
+	defer tx.Rollback()
+
+	var otherName string
+	err = tx.QueryRowContext(ctx, `SELECT name FROM users WHERE id <> ?`, userID).Scan(&otherName)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return User{}, err
+	}
+	if err == nil && strings.EqualFold(name, otherName) {
+		return User{}, ErrNameTaken
+	}
+
+	u, err := scanUser(tx.QueryRowContext(ctx, `UPDATE users
+		SET name = ?, name_custom = 1, updated_at = datetime('now')
+		WHERE id = ? RETURNING `+userCols, name, userID))
+	if err != nil {
+		return User{}, err
+	}
+	return u, tx.Commit()
 }
 
 // SetInitialPassword sets the password for a user that has none yet.

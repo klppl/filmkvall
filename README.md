@@ -57,7 +57,7 @@ Vid första besöket väljer var och en sitt namn och sätter ett lösenord.
 |---|---|---|
 | `TMDB_API_KEY` | – | krävs, från themoviedb.org |
 | `MDBLIST_API_KEY` | – | valfri, för betyg, från mdblist.com |
-| `USER1_NAME` / `USER2_NAME` | `Alexander` / `Malin` | |
+| `USER1_NAME` / `USER2_NAME` | `Alexander` / `Malin` | standardnamn som kan ändras i appen |
 | `COOKIE_SECURE` | `false` | `true` bakom HTTPS |
 | `DATA_DIR` | `/data` | databas och affischer |
 | `PORT` | `8080` | |

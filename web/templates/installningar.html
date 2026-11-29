@@ -1,0 +1,20 @@
+{{define "content"}}
+<section class="head">
+  <p class="eyebrow">Ditt konto</p>
+  <h1 class="h1">Inställningar</h1>
+</section>
+<section class="note settings-card" aria-labelledby="profile-heading">
+  <h2 class="h2" id="profile-heading">Profil</h2>
+  <form class="form" id="name-form" novalidate>
+    <div>
+      <label class="field">
+        <span>Visningsnamn</span>
+        <input type="text" name="name" value="{{.User.Name}}" autocomplete="nickname" required aria-describedby="name-error">
+      </label>
+      <p class="settings-message settings-error" id="name-error" role="alert"></p>
+      <p class="settings-message settings-success" id="name-success" role="status"></p>
+    </div>
+    <button type="submit" class="btn" disabled>Spara namn</button>
+  </form>
+</section>
+{{end}}

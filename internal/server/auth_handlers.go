@@ -6,6 +6,9 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"filmkvall/internal/auth"
 	"filmkvall/internal/game"
@@ -146,7 +149,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 }
 
 var pageTitles = map[string]string{"samla": "Min lista", "avstamning": "Avstämning", "bradet": "Skrapbrädet",
-	"bubblare": "Bubblare", "sedda": "Sedda filmer"}
+	"bubblare": "Bubblare", "sedda": "Sedda filmer", "installningar": "Inställningar"}
 
 // page renders an app shell; data is loaded by the page script from the API.
 func (s *Server) page(name string) http.HandlerFunc {
@@ -159,6 +162,41 @@ func (s *Server) page(name string) http.HandlerFunc {
 
 func (s *Server) handleAPIMe(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
+	writeMe(w, u)
+}
+
+func (s *Server) handleAPIMeName(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := decode(r, &body); err != nil {
+		apiError(w, http.StatusBadRequest, "Ogiltig förfrågan.")
+		return
+	}
+	if strings.ContainsFunc(body.Name, unicode.IsControl) {
+		apiError(w, http.StatusBadRequest, "Visningsnamnet får inte innehålla kontrolltecken.")
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if n := utf8.RuneCountInString(name); n < 1 || n > 30 {
+		apiError(w, http.StatusBadRequest, "Visningsnamnet måste vara mellan 1 och 30 tecken.")
+		return
+	}
+
+	u, _ := UserFrom(r.Context())
+	updated, err := s.Auth.RenameUser(r.Context(), u.ID, name)
+	switch {
+	case errors.Is(err, auth.ErrNameTaken):
+		apiError(w, http.StatusConflict, "Den andra användaren har redan det namnet.")
+	case err != nil:
+		log.Printf("rename user: %v", err)
+		apiError(w, http.StatusInternalServerError, "Något gick fel.")
+	default:
+		writeMe(w, updated)
+	}
+}
+
+func writeMe(w http.ResponseWriter, u auth.User) {
 	writeJSON(w, http.StatusOK, map[string]any{"id": u.ID, "name": u.Name, "slot": u.Slot})
 }
 

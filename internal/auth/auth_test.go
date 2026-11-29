@@ -58,6 +58,33 @@ func TestEnsureUsersIdempotentAndRenames(t *testing.T) {
 	}
 }
 
+func TestRenameUserPersistsAcrossEnsureUsers(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	user, err := s.UserBySlot(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed, err := s.RenameUser(ctx, user.ID, "Åsa")
+	if err != nil || renamed.ID != user.ID || renamed.Slot != user.Slot || renamed.Name != "Åsa" {
+		t.Fatalf("rename: %+v, %v", renamed, err)
+	}
+	other, err := s.UserBySlot(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RenameUser(ctx, other.ID, "åSA"); !errors.Is(err, ErrNameTaken) {
+		t.Fatalf("want ErrNameTaken for Unicode case match, got %v", err)
+	}
+	if err := s.EnsureUsers(ctx, "Alex", "Maja"); err != nil {
+		t.Fatal(err)
+	}
+	users, err := s.Users(ctx)
+	if err != nil || len(users) != 2 || users[0].Name != "Åsa" || users[1].Name != "Maja" {
+		t.Fatalf("names after EnsureUsers: %+v, %v", users, err)
+	}
+}
+
 func TestSetupLoginReset(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()

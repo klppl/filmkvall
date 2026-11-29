@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -183,5 +184,89 @@ func TestCrossOriginPostRejected(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("want 403, got %d", resp.StatusCode)
+	}
+}
+
+func TestSettingsPage(t *testing.T) {
+	ts := newTestServer(t)
+	url := ts.URL + "/installningar"
+	if r, _ := get(t, client(t), url); r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/login" {
+		t.Fatalf("settings should redirect to login, got %d %s", r.StatusCode, r.Header.Get("Location"))
+	}
+	c := login(t, ts, "1")
+	r, body := get(t, c, url)
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("settings page: %d", r.StatusCode)
+	}
+	for _, want := range []string{`href="/installningar" aria-label="Inställningar"`, `value="Alexander"`, "/static/installningar.js"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("settings page missing %q", want)
+		}
+	}
+}
+
+func TestUpdateDisplayName(t *testing.T) {
+	ts := newTestServer(t)
+	c := login(t, ts, "1")
+	endpoint := ts.URL + "/api/me/name"
+	put := func(t *testing.T, client *http.Client, origin, body string) (int, string) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPut, endpoint, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", origin)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		data, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, string(data)
+	}
+
+	for _, tc := range []struct {
+		label, body string
+		status      int
+	}{
+		{"malformed JSON", `{"name":`, http.StatusBadRequest},
+		{"blank", `{"name":"  "}`, http.StatusBadRequest},
+		{"too long", `{"name":"` + strings.Repeat("🍿", 31) + `"}`, http.StatusBadRequest},
+		{"control character", `{"name":"Al\u0085ex"}`, http.StatusBadRequest},
+		{"leading control character", `{"name":"\tAlex"}`, http.StatusBadRequest},
+		{"duplicate", `{"name":" mALIn "}`, http.StatusConflict},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			status, body := put(t, c, ts.URL, tc.body)
+			var response struct{ Error string }
+			if status != tc.status || json.Unmarshal([]byte(body), &response) != nil || response.Error == "" {
+				t.Fatalf("want %d and a JSON error, got %d %s", tc.status, status, body)
+			}
+		})
+	}
+	const valid = `{"name":"Alex"}`
+	if status, body := put(t, client(t), ts.URL, valid); status != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated rename: %d %s", status, body)
+	}
+	status, body := put(t, c, "https://evil.example", valid)
+	var originError struct{ Error string }
+	if status != http.StatusForbidden || json.Unmarshal([]byte(body), &originError) != nil || originError.Error == "" {
+		t.Fatalf("cross-origin rename: %d %s", status, body)
+	}
+	if _, body := get(t, c, ts.URL+"/api/me"); !strings.Contains(body, `"name":"Alexander"`) {
+		t.Fatalf("rejected requests changed the name: %s", body)
+	}
+
+	name := strings.Repeat("🍿", 30)
+	status, body = put(t, c, ts.URL, `{"name":" `+name+` "}`)
+	if status != http.StatusOK || body != `{"id":1,"name":"`+name+`","slot":1}`+"\n" {
+		t.Fatalf("rename response: %d %s", status, body)
+	}
+	if r, me := get(t, c, ts.URL+"/api/me"); r.StatusCode != http.StatusOK || me != body {
+		t.Fatalf("rename response differs from GET /api/me: %d %s", r.StatusCode, me)
 	}
 }
