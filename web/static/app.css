@@ -91,8 +91,8 @@ button { font: inherit; color: inherit; }
 .footer a { color: var(--cream-2); }
 
 /* ---------- type ---------- */
-.eyebrow { margin: 0 0 16px; font: 700 12px/1.2 var(--text); letter-spacing: .2em; text-transform: uppercase; color: var(--foil); }
-.h1 { margin: 0; font: 800 clamp(44px, 13vw, 88px)/.86 var(--display); letter-spacing: -.005em; text-transform: uppercase; font-variation-settings: "opsz" 72; }
+.eyebrow { margin: 0 0 12px; font: 700 12px/1.2 var(--text); letter-spacing: .2em; text-transform: uppercase; color: var(--foil); }
+.h1 { margin: 0; padding-top: .16em; font: 800 clamp(44px, 13vw, 88px)/.86 var(--display); letter-spacing: -.005em; text-transform: uppercase; font-variation-settings: "opsz" 72; }
 .h2 { margin: 0 0 12px; font: 750 clamp(26px, 6vw, 34px)/.95 var(--display); text-transform: uppercase; letter-spacing: .02em; }
 .h3 { margin: 0; font: 700 20px/1.05 var(--display); text-transform: uppercase; letter-spacing: .03em; }
 .lede { margin: 12px 0 0; color: var(--cream-2); font-size: 17px; max-width: 46ch; text-wrap: pretty; }
@@ -276,7 +276,7 @@ dialog.confirm { max-width: 420px; }
 /* ---------- board ---------- */
 .board-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; margin: 8px 0 22px; }
 .board-title { margin: 0; font: 850 clamp(46px, 14vw, 96px)/.82 var(--display); text-transform: uppercase; }
-.board-title small { display: block; font: 700 13px/1.2 var(--text); letter-spacing: .2em; color: var(--foil); margin-bottom: 8px; }
+.board-title small { display: block; font: 700 13px/1.2 var(--text); letter-spacing: .2em; color: var(--foil); margin-bottom: 26px; }
 .board-tools { display: flex; align-items: center; gap: 10px; }
 .board-frame {
   position: relative; max-width: 1000px; margin: 0 auto; padding: 12px; border-radius: var(--r-l);
