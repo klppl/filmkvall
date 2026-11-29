@@ -124,7 +124,7 @@ func TestUnauthenticated(t *testing.T) {
 	ts := newTestServer(t)
 	c := client(t)
 	// Visitors get the public landing page; it links to login and sign-up.
-	if r, body := get(t, c, ts.URL+"/"); r.StatusCode != http.StatusOK || !strings.Contains(body, `href="/login"`) || !strings.Contains(body, "Kör din egen") {
+	if r, body := get(t, c, ts.URL+"/"); r.StatusCode != http.StatusOK || !strings.Contains(body, `href="/login"`) || !strings.Contains(body, "Skrapa fram kvällens film") {
 		t.Fatalf("home should show the landing page, got %d", r.StatusCode)
 	}
 	// Only allowlisted posters are served without login.

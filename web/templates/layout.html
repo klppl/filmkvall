@@ -5,7 +5,8 @@
 <meta name="theme-color" content="#0d0b09">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="{{if .ReferrerOrigin}}strict-origin{{else}}same-origin{{end}}">
-<title>{{if .Title}}{{.Title}} · {{end}}{{.App}}</title>
+<title>{{if .FullTitle}}{{.Title}}{{else}}{{if .Title}}{{.Title}} · {{end}}{{.App}}{{end}}</title>
+{{with .Description}}<meta name="description" content="{{.}}">{{end}}
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/static/fonts/BigShoulders.ttf?v=1" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="/static/app.css?v={{.V}}">
@@ -50,6 +51,7 @@
 {{if .Script}}
 <script src="/static/icons.js?v={{.V}}" defer></script>
 <script src="/static/app.js?v={{.V}}" defer></script>
+{{if or (eq .Script "bradet") (eq .Script "landing")}}<script src="/static/scratch.js?v={{.V}}" defer></script>{{end}}
 <script src="/static/{{.Script}}.js?v={{.V}}" defer></script>
 {{end}}
 </body>

@@ -123,9 +123,6 @@
       const s = sheet({ cls: "scratch", label: "Skrapa bricka " + tile.n, onClose: () => { if (revealed) reload(); } });
       s.body.append(h("div.scratch-wrap", card, hint, after, all));
 
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      let W, H, dpr;
-
       function startReveal() {
         if (!revealing) {
           revealing = api("POST", bapi("/board/tiles/" + tile.id + "/reveal")).then((r) => {
@@ -158,114 +155,13 @@
 
       all.addEventListener("click", () => { startReveal().catch(() => {}); finish(); });
 
-      requestAnimationFrame(async () => {
-        const rect = canvas.getBoundingClientRect();
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        W = canvas.width = Math.round(rect.width * dpr);
-        H = canvas.height = Math.round(rect.height * dpr);
-        try { await document.fonts.load('800 20px "Big Shoulders"'); } catch (e) { /* fallback font */ }
-        drawFoil(ctx, W, H, dpr, tile.icon, tile.n);
+      requestAnimationFrame(() => {
+        window.FKScratch.create(canvas, {
+          icon: tile.icon, n: tile.n,
+          onStart: () => startReveal().catch(() => {}),
+          onDone: finish,
+        });
       });
-
-      let drawing = false, last = null, moves = 0, lastBuzz = 0;
-      const pt = (e) => {
-        const r = canvas.getBoundingClientRect();
-        return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) };
-      };
-      canvas.addEventListener("pointerdown", (e) => {
-        if (done) return;
-        e.preventDefault();
-        canvas.setPointerCapture(e.pointerId);
-        drawing = true;
-        last = pt(e);
-        startReveal().catch(() => {});
-        scratch(last, last);
-      });
-      canvas.addEventListener("pointermove", (e) => {
-        if (!drawing || done) return;
-        const p = pt(e);
-        scratch(last, p);
-        last = p;
-        const now = performance.now();
-        if (now - lastBuzz > 110) { haptic(4); lastBuzz = now; }
-        if (++moves % 8 === 0 && cleared() >= 0.55) finish();
-      });
-      const stop = () => { drawing = false; if (!done && cleared() >= 0.55) finish(); };
-      canvas.addEventListener("pointerup", stop);
-      canvas.addEventListener("pointercancel", stop);
-
-      function scratch(a, b) {
-        ctx.globalCompositeOperation = "destination-out";
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.lineWidth = W * 0.14;
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x + 0.01, b.y);
-        ctx.stroke();
-      }
-      function cleared() {
-        if (!W) return 0;
-        const d = ctx.getImageData(0, 0, W, H).data;
-        let clear = 0, total = 0;
-        for (let i = 3; i < d.length; i += 4 * 23) { total++; if (d[i] < 32) clear++; }
-        return clear / total;
-      }
-    }
-
-    function drawFoil(ctx, W, H, dpr, icon, n) {
-      ctx.globalCompositeOperation = "source-over";
-      const g = ctx.createLinearGradient(0, 0, W, H);
-      [[0, "#8d6c33"], [0.2, "#e9cd86"], [0.34, "#f8e7b5"], [0.52, "#c9a254"], [0.7, "#f1d998"], [1, "#9a7639"]]
-        .forEach(([o, c]) => g.addColorStop(o, c));
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-      // brushed metal
-      ctx.save();
-      ctx.globalAlpha = 0.07;
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = dpr;
-      for (let x = -H; x < W; x += 4 * dpr) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + H * 0.45, H); ctx.stroke(); }
-      ctx.restore();
-      // grain
-      for (let i = 0; i < 2600; i++) {
-        ctx.fillStyle = Math.random() < 0.5 ? "rgba(60,40,10,.18)" : "rgba(255,248,225,.22)";
-        ctx.fillRect(Math.random() * W, Math.random() * H, dpr, dpr);
-      }
-      // frame
-      ctx.strokeStyle = "rgba(60,40,10,.35)";
-      ctx.lineWidth = 1.5 * dpr;
-      const m = 12 * dpr;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(m, m, W - 2 * m, H - 2 * m, 10 * dpr); else ctx.rect(m, m, W - 2 * m, H - 2 * m);
-      ctx.stroke();
-      // genre icon
-      const ic = window.GENRE_ICONS[icon] || window.GENRE_ICONS.film;
-      const size = W * 0.44;
-      ctx.save();
-      ctx.translate(W / 2 - size / 2, H * 0.43 - size / 2);
-      ctx.scale(size / 24, size / 24);
-      ctx.lineWidth = 1.25;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = "rgba(255,246,220,.6)";
-      ctx.translate(0, 0.25);
-      ic.d.forEach((d) => ctx.stroke(new Path2D(d)));
-      ctx.translate(0, -0.25);
-      ctx.strokeStyle = "#2e2210";
-      ic.d.forEach((d) => ctx.stroke(new Path2D(d)));
-      ctx.restore();
-      // number + label
-      ctx.fillStyle = "rgba(40,28,10,.72)";
-      ctx.font = "800 " + 34 * dpr + 'px "Big Shoulders", sans-serif';
-      ctx.textBaseline = "top";
-      ctx.fillText(String(n).padStart(2, "0"), 24 * dpr, 22 * dpr);
-      ctx.font = "700 " + 15 * dpr + 'px "Big Shoulders", sans-serif';
-      ctx.textAlign = "center";
-      if ("letterSpacing" in ctx) ctx.letterSpacing = 4 * dpr + "px";
-      ctx.fillText("SKRAPA HÄR", W / 2, H - 44 * dpr);
-      ctx.font = "600 " + 12 * dpr + 'px "Big Shoulders", sans-serif';
-      ctx.fillText(ic.label.toUpperCase(), W / 2, H * 0.43 + size / 2 + 14 * dpr);
     }
 
     // ---- Detail sheet ----

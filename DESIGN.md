@@ -144,7 +144,7 @@ components:
 
 Filmkväll is a cinema with the house lights down. The ground is warm velvet black, the type is cream like the print on an old programme, and gold foil appears only where something can be scratched, pressed or torn off: the primary button, the hidden board tiles, the selected chip, the ticket face. Everything else stays dark and quiet so the foil reads as a physical object you can act on.
 
-The public landing page extends the same world into a roll of cinema tickets: a foil ticket face joined to a dark stub along a dotted perforation, punched half-circle notches at the tear line, and small printed ticket fields (Gäller, Plats, Licens, Nº) along the edges. Inside the app, the same materials stay smaller and more functional: velvet cards, pill buttons, a board of foil tiles carrying genre icons drawn for Filmkväll, and a canvas scratch reveal.
+The public landing page extends the same world into a roll of cinema tickets: a foil ticket face joined to a dark stub along a dotted perforation, punched half-circle notches at the tear line, and small printed ticket fields (Gäller, Plats, Kostar, Nº) along the edges. Inside the app, the same materials stay smaller and more functional: velvet cards, pill buttons, a board of foil tiles carrying genre icons drawn for Filmkväll, and a canvas scratch reveal.
 
 The voice is lagom: playful and tactile, never loud. Display type is huge, condensed and uppercase. Body copy is a plain system sans in cream-grey. Density is phone-first and generous; the app is built for a sofa at night.
 
@@ -240,7 +240,7 @@ Depth is mostly tonal: surfaces step up from ink-0 to ink-2 with 1px warm hairli
 
 ## Shapes
 
-Soft, ticket-like geometry. Three radii do most of the work: 6px for thumbnails and small boxes, 12px for rows, inputs and notes, 20px for cards, sheets and the scratch card. Buttons, chips, toggles and copy pills are full pills (999px). Board tiles use 7px; landing tickets 26px (22px stacked on small screens). Posters are always 2:3.
+Soft, ticket-like geometry. Three radii do most of the work: 6px for thumbnails and small boxes, 12px for rows, inputs and notes, 20px for cards, sheets and the scratch card. Buttons, chips and toggles are full pills (999px). Board tiles use 7px; landing tickets 26px (22px stacked on small screens). Posters are always 2:3.
 
 The signature silhouette is the ticket: a face and a stub joined at a dotted perforation (4px dotted ink-0), with 18px half-circle notches punched at the top and bottom of the tear line via CSS masks. Stubs hang slightly rotated (2 to 3.5 degrees) from one corner as if partly torn. A thin inset rule (1.5px, ink at 28% alpha) frames the printed area of a foil face. Dashed borders mean "empty, waiting to be filled" (empty slots, empty states).
 
@@ -274,16 +274,23 @@ Tactile and confident: thick pills with condensed uppercase labels.
 ### Navigation
 - **Top bar:** sticky, 86% velvet black with 10px backdrop blur and an ink-3 bottom hairline. Wordmark left: a stroked foil ticket glyph plus FILMKVÄLL in display 800, 21px, 0.12em.
 - **Tab bar:** fixed bottom, 64px plus safe area, translucent ink with blur. Tabs are an icon (24px, 1.6 stroke) over an 11px label in cream-3; active turns foil-hi with a foil icon stroke.
-- **Landing bar:** 72px, wordmark left, cream-2 text links right; Logga in is an outlined pill in foil-hi. Below 720px only Logga in remains.
+- **Landing bar:** 72px, wordmark left; right: Så funkar det (cream-2 text link), Logga in (outlined pill in foil-hi) and, when sign-up is open, a small foil Skapa konto pill. Below 720px only Logga in remains.
 
 ### Scratch Tile (signature)
 A 2:3 tile with a 7px radius. Hidden: foil gradient at 220% plus a fine diagonal hatch overlay and an inner highlight, a small display-face number top left in dark ink, and a genre icon from Filmkväll's own 24px stroked set centred at 52% width in dark brown. Revealed: the real poster fills the tile; the number turns cream with a text shadow; a sage dot marks a seen film. The scratch dialog scratches a canvas foil layer away, then the foil blurs off and a light glint sweeps across.
 
 ### Ticket (signature, landing)
-A foil face (Ticket Ink text, inset printed rule) joined by a dotted ink-0 perforation to a dark ink-2 stub hung at a slight angle. Notches are punched where they meet. Printed ticket fields along the bottom edge pair an 11px tracked caption with a 20px display value. On scroll, each stub tears off along its perforation (translate, rotate, fade), driven by `--t` (tear) and `--q` (demo progress) custom properties; with reduced motion the stubs simply stack, fully shown.
+A foil face (Ticket Ink text, inset printed rule) joined by a dotted ink-0 perforation to a dark ink-2 stub hung at a slight angle. Notches are punched where they meet. Printed ticket fields pair an 11px tracked caption with a 20px display value; a serial line ("Filmkväll · för två") sits in the face's corner as a printed field, never as an eyebrow above the headline. On phones the stub hangs below the face and the perforation runs horizontally.
 
-### Copy Pill
-A dark translucent pill holding a monospace command and a small ink-3 "Kopiera" button that confirms in sage ("Kopierat").
+- **Feed-out (once per session):** on first load the hero ticket feeds down out of the bar like a ticket machine: 560ms, translateY(-30%) to rest under a moving clip, a slight overshoot; the perforation punches in along its length; then the stub drops into its hang with a small swing that settles.
+- **The roll:** four stubs on a sticky stage (`svh`, native scrolling, no snap). Scroll sets each stub's `--q` (demo progress) and `--t` (tear), plus named phase variables per demo. The tear pivots on the stub's top corner at the perforation, falls away on an accelerating curve with a growing shadow and a slight scale toward the viewer, and three dots along the perforation fray as it starts. Torn stubs are `inert`.
+- **Demos:** posters drop into two lists, one row drags up the ranking; the other list arrives as face-down cards with a lock and gets a foil "Låst" stamp. In the draw, only matching cards flip (sage "Båda valde" ring), everything pours into a pot whose counter ticks, and the flat foil coin (`scaleX`, never mirrored text) settles one slot.
+- **The peak:** twenty foil tiles deal from below the board (35ms stagger, 260ms flight, small overshoot, genre icon at 80%) followed by one board-wide glint; time-based, once per page view. One tile pulses, lifts (FLIP from its cell) and becomes the scratch card, which is the same canvas foil as the app's scratch dialog (`scratch.js`). At 55% cleared the foil blurs off in 300ms, a glint sweeps, and a foil stamp ("Kvällens film / Looper") lands 1.15 → 1 with a shadow thump; real facts follow as ticket fields. Foil dust (≤30 particles, 400ms) falls from the stroke. The stub will not tear until the card is revealed: scrolling past the hold scratches it along an S-path. "Skrapa åt mig" and "Skrapa igen" are real buttons; a live region announces the film.
+- **Restraint:** glints only on the deal's last tile, the reveal, and button hovers. No ambient shimmer loops; the stub arrow nudges three times and stops.
+- **Reduced motion:** no feed-out, tear, deal flight, glints, dust or vibration. Stubs stack fully shown, each demo in its final state; the card stays scratchable and reveals instantly at 55%.
+
+### Sticky CTA bar (landing, phones)
+Fixed 64px plus safe area, ink-0 at 92% with 12px blur and an ink-3 hairline. A foil pill (primary) and a ghost pill (Logga in). Appears after the hero leaves; hidden during the scratch stub and while the closing ticket is in view.
 
 ## Do's and Don'ts
 

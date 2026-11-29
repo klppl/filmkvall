@@ -20,6 +20,7 @@
     <a class="btn" href="{{$.LoginURL}}">Logga in och acceptera</a>
     {{if $.SignupURL}}<a class="btn-ghost" href="{{$.SignupURL}}">Skapa konto och gå med</a>{{end}}
   </div>
+  <p class="auth-alt"><a href="/?inbjudan={{$.Token}}#sa-funkar-det">Hur funkar Filmkväll?</a></p>
   <p class="auth-alt">Inte intresserad? Stäng bara sidan.</p>
   {{end}}
   {{else}}
