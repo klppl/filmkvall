@@ -14,6 +14,15 @@ import (
 	"filmkvall/internal/game"
 )
 
+// handleAbout is public: it carries the attribution and license notices.
+func (s *Server) handleAbout(w http.ResponseWriter, r *http.Request) {
+	data := map[string]any{"Active": "om", "Title": "Om Filmkväll", "BodyClass": "page-om"}
+	if u, ok := UserFrom(r.Context()); ok {
+		data["User"] = u
+	}
+	s.render(w, http.StatusOK, "om", data)
+}
+
 func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
 	if _, ok := UserFrom(r.Context()); ok {
 		http.Redirect(w, r, "/", http.StatusSeeOther)

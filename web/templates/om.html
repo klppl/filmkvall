@@ -1,0 +1,58 @@
+{{define "content"}}
+<section class="head">
+  <p class="eyebrow">Om projektet</p>
+  <h1 class="h1">Om Filmkväll</h1>
+</section>
+
+<div class="about">
+<section class="about-section">
+  <p class="about-lede">Filmkväll kom till för att lösa ett vardagsproblem: två personer, en soffa och fyrtio minuters scrollande innan någon orkar bestämma sig.</p>
+  <p>Lösningen blev ett litet spel. Var och en gör en hemlig topplista, appen slår ihop listorna till ett skrapbräde och på filmkvällen skrapar man fram vad det blir. Ingen behöver bestämma, och filmen är alltid en som någon av er verkligen ville se.</p>
+  <p>Det är ett hobbyprojekt, byggt för eget bruk och för att det är roligt. Källkoden finns på <a href="https://github.com/klppl/filmkvall" rel="noopener">GitHub</a> under <a href="https://github.com/klppl/lagom-license" rel="noopener">Lagom-licensen</a>.</p>
+</section>
+
+<section class="about-section" aria-labelledby="om-data">
+  <h2 class="h2" id="om-data">Data och tjänster</h2>
+  <dl class="about-list">
+    <div><dt><a href="https://www.themoviedb.org/" rel="noopener">The Movie Database (TMDB)</a></dt>
+      <dd>Filmdata, affischer och trailerlänkar. Den här produkten använder TMDB:s API men är inte godkänd eller certifierad av TMDB.</dd></div>
+    <div><dt><a href="https://www.justwatch.com/" rel="noopener">JustWatch</a></dt>
+      <dd>Uppgifter om var filmerna går att streama, hyra och köpa i Sverige, via TMDB.</dd></div>
+    <div><dt><a href="https://mdblist.com/" rel="noopener">MDBList</a></dt>
+      <dd>Betyg från IMDb, Rotten Tomatoes, Metacritic och Letterboxd. Namnen är varumärken som tillhör respektive ägare.</dd></div>
+  </dl>
+</section>
+
+<section class="about-section" aria-labelledby="om-typsnitt">
+  <h2 class="h2" id="om-typsnitt">Typsnitt</h2>
+  <dl class="about-list">
+    <div><dt><a href="https://github.com/xotypeco/big_shoulders" rel="noopener">Big Shoulders</a></dt>
+      <dd>Copyright 2019 The Big Shoulders Project Authors. Licensierat under <a href="/static/fonts/OFL.txt">SIL Open Font License 1.1</a>.</dd></div>
+  </dl>
+  <p class="about-small">Genreikonerna och övriga ikoner är ritade för Filmkväll.</p>
+</section>
+
+<section class="about-section" aria-labelledby="om-kod">
+  <h2 class="h2" id="om-kod">Programvara</h2>
+  <p>Filmkväll är skrivet i Go och använder följande öppen källkod:</p>
+  <table class="about-table">
+    <thead><tr><th scope="col">Projekt</th><th scope="col">Licens</th></tr></thead>
+    <tbody>
+      <tr><td><a href="https://go.dev/" rel="noopener">Go</a> (standardbibliotek och runtime)</td><td>BSD-3-Clause</td></tr>
+      <tr><td><a href="https://pkg.go.dev/golang.org/x/crypto" rel="noopener">golang.org/x/crypto</a> (Argon2id)</td><td>BSD-3-Clause</td></tr>
+      <tr><td><a href="https://pkg.go.dev/golang.org/x/sys" rel="noopener">golang.org/x/sys</a></td><td>BSD-3-Clause</td></tr>
+      <tr><td><a href="https://gitlab.com/cznic/sqlite" rel="noopener">modernc.org/sqlite</a> med libc, mathutil och memory</td><td>BSD-3-Clause</td></tr>
+      <tr><td><a href="https://sqlite.org/" rel="noopener">SQLite</a></td><td>Public domain</td></tr>
+      <tr><td><a href="https://github.com/google/uuid" rel="noopener">google/uuid</a></td><td>BSD-3-Clause</td></tr>
+      <tr><td><a href="https://github.com/remyoudompheng/bigfft" rel="noopener">remyoudompheng/bigfft</a></td><td>BSD-3-Clause</td></tr>
+      <tr><td><a href="https://github.com/dustin/go-humanize" rel="noopener">dustin/go-humanize</a></td><td>MIT</td></tr>
+      <tr><td><a href="https://github.com/mattn/go-isatty" rel="noopener">mattn/go-isatty</a></td><td>MIT</td></tr>
+      <tr><td><a href="https://github.com/ncruces/go-strftime" rel="noopener">ncruces/go-strftime</a></td><td>MIT</td></tr>
+      <tr><td><a href="https://github.com/GoogleContainerTools/distroless" rel="noopener">distroless</a> (Docker-basimage)</td><td>Apache-2.0</td></tr>
+    </tbody>
+  </table>
+  <p class="about-small">Fullständiga licenstexter och upphovsrättsnotiser: <a href="/static/licenses.txt">licenses.txt</a>.</p>
+</section>
+</div>
+{{if not .User}}<p class="about-link"><a href="/login">Till inloggningen</a></p>{{end}}
+{{end}}

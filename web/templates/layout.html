@@ -28,9 +28,6 @@
 <main id="main" class="page">
 {{template "content" .}}
 </main>
-<footer class="footer">
-  <p>Den här produkten använder TMDB:s API men är inte godkänd eller certifierad av TMDB. Filmdata och bilder från <a href="https://www.themoviedb.org/" rel="noopener">The Movie Database</a>. Streamingdata från <a href="https://www.justwatch.com/" rel="noopener">JustWatch</a>. Betyg via <a href="https://mdblist.com/" rel="noopener">MDBList</a>.</p>
-</footer>
 {{if .User}}
 <nav class="tabbar" aria-label="Huvudmeny">
   {{with .Board}}{{$b := printf "/b/%d/" .ID}}

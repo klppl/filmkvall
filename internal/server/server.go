@@ -64,7 +64,7 @@ func New(cfg config.Config, db *sql.DB) (*Server, error) {
 		},
 	}
 	s.assetV = staticVersion()
-	for _, p := range []string{"pick", "login", "brader", "samla", "avstamning", "bradet", "bubblare", "sedda", "installningar"} {
+	for _, p := range []string{"pick", "login", "brader", "samla", "avstamning", "bradet", "bubblare", "sedda", "installningar", "om"} {
 		t, err := template.New("layout").Funcs(funcs).ParseFS(web.Templates, "templates/layout.html", "templates/"+p+".html")
 		if err != nil {
 			return nil, err
@@ -94,6 +94,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
 	mux.HandleFunc("GET /login", s.handlePick)
+	mux.HandleFunc("GET /om", s.handleAbout)
 	mux.HandleFunc("GET /login/{slot}", s.handleLoginForm)
 	mux.HandleFunc("POST /login/{slot}", s.handleLoginPost)
 	mux.HandleFunc("POST /logout", s.handleLogout)

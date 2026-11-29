@@ -77,7 +77,7 @@ func (lc *leakChecker) check(where, body string) {
 // globalPaths are every GET endpoint and page that is not tied to a board.
 // /api/search is left out: it returns TMDB's public catalogue, not anyone's data.
 var globalPaths = []string{"/", "/brader", "/sedda", "/samla", "/avstamning", "/bradet", "/bubblare",
-	"/installningar", "/api/me", "/api/seen", "/api/history", "/api/boards"}
+	"/installningar", "/om", "/api/me", "/api/seen", "/api/history", "/api/boards"}
 
 // boardPaths are every GET endpoint and page of one board.
 func boardPaths(id int64) []string {

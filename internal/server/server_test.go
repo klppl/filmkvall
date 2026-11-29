@@ -270,3 +270,28 @@ func TestUpdateDisplayName(t *testing.T) {
 		t.Fatalf("rename response differs from GET /api/me: %d %s", r.StatusCode, me)
 	}
 }
+
+// /om carries the TMDB/JustWatch attribution and license notices, so it must
+// be reachable without logging in and must link the full license texts.
+func TestAboutPagePublic(t *testing.T) {
+	ts := newTestServer(t)
+	c := client(t)
+	r, body := get(t, c, ts.URL+"/om")
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("/om: %d", r.StatusCode)
+	}
+	for _, want := range []string{"inte godkänd eller certifierad av TMDB", "JustWatch", "MDBList",
+		"/static/fonts/OFL.txt", "/static/licenses.txt"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("/om missing %q", want)
+		}
+	}
+	for _, p := range []string{"/static/licenses.txt", "/static/fonts/OFL.txt"} {
+		if r, b := get(t, c, ts.URL+p); r.StatusCode != http.StatusOK || !strings.Contains(b, "icense") {
+			t.Fatalf("%s: %d", p, r.StatusCode)
+		}
+	}
+	if _, b := get(t, c, ts.URL+"/login"); !strings.Contains(b, `href="/om"`) {
+		t.Fatal("login page should link to /om")
+	}
+}

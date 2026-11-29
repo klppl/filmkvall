@@ -86,9 +86,20 @@ button { font: inherit; color: inherit; }
 .tab.is-active { color: var(--foil-hi); }
 .tab.is-active svg { stroke: var(--foil); }
 
-.footer { padding: 28px 18px 24px; color: var(--cream-3); font-size: 12px; line-height: 1.6; text-align: center; }
-.footer p { margin: 0 auto; max-width: 62ch; }
-.footer a { color: var(--cream-2); }
+.about-link { margin: 28px 0 0; font-size: 14px; color: var(--cream-3); }
+.about-link a { color: var(--cream-2); }
+.about { max-width: 720px; display: grid; gap: 34px; margin-top: 18px; }
+.about p { margin: 0 0 12px; color: var(--cream-2); line-height: 1.6; }
+.about a { color: var(--cream); }
+.about-lede { font-size: 19px; color: var(--cream) !important; }
+.about-small { font-size: 14px; color: var(--cream-3) !important; }
+.about-list { margin: 0; display: grid; gap: 14px; }
+.about-list dt { font-weight: 650; color: var(--cream); }
+.about-list dd { margin: 2px 0 0; color: var(--cream-2); line-height: 1.55; }
+.about-table { width: 100%; border-collapse: collapse; margin: 4px 0 14px; font-size: 15px; }
+.about-table th { text-align: left; font: 700 11px/1.2 var(--text); letter-spacing: .16em; text-transform: uppercase; color: var(--foil); padding: 0 0 8px; }
+.about-table td { padding: 9px 0; border-top: 1px solid var(--ink-3); color: var(--cream-2); vertical-align: top; }
+.about-table td + td, .about-table th + th { padding-left: 16px; white-space: nowrap; text-align: right; }
 
 /* ---------- type ---------- */
 .eyebrow { margin: 0 0 12px; font: 700 12px/1.2 var(--text); letter-spacing: .2em; text-transform: uppercase; color: var(--foil); }
