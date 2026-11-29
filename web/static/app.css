@@ -863,6 +863,9 @@ body.is-landing .page { max-width: none; padding: 0; }
     background: rgba(13,11,9,.92); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-top: 1px solid var(--ink-3);
     transform: translateY(110%); transition: transform .3s var(--ease-out); }
   .lp-sticky.is-on { transform: none; }
+  /* The sticky bar covers the bottom 64px: the roll's stage sits above it. */
+  .lp-roll.is-rolling .roll-stage { height: calc(100svh - 64px); }
+  .lp-roll.is-rolling .roll-stack, .lp-roll.is-rolling .roll-spine { height: min(760px, calc(100svh - 64px - 28px)); }
   .lp-sticky-in { display: flex; gap: 10px; }
   .lp-sticky .lp-btn { flex: 1 1 0; min-height: 48px; padding: 0 14px; font-size: 17px; background: var(--foil-grad); color: #1a140c; }
   .lp-sticky .lp-btn-ghost { flex: 0 1 auto; background: transparent; color: var(--foil-hi); box-shadow: inset 0 0 0 1px var(--ink-4); }
@@ -908,3 +911,4 @@ body.is-landing .page { max-width: none; padding: 0; }
   .ticket-face h1 { font-size: clamp(42px, 13vw, 52px); }
   .ticket-hook { font-size: 16px; }
 }
+.lp-roll.is-rolling .demo { transform-origin: 50% 50%; }

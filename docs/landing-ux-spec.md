@@ -75,7 +75,7 @@ Names in demos: the visitor is **Du**; the other player is **Kim** (a gender-neu
 
 - **Idea:** you each make your own list, and nobody can peek.
 - **Headline:** `Var för sig, i hemlighet`
-- **Sentence:** `Du och Kim lägger till filmer ni vill se och sorterar dem i den ordning ni helst vill. Ingen ser den andras lista.`
+- **Sentence:** `Du och den du ser film med lägger till filmer ni vill se och sorterar dem i den ordning ni helst vill. Ingen ser den andras lista.`
 - **Animation must show (the aha):** two lists side by side, styled as two phones or two ticket columns: **Du** and **Kim**.
   1. On "Du", five posters drop in one by one and one row visibly drags from position 4 to 2 (ranking is a thing you do, not a form).
   2. On "Kim", rows also fill in, but each row arrives as a **face-down dark card** with a small lock; poster and title never appear. A one-line caption under it: `Kims lista syns inte för dig.`
@@ -246,7 +246,7 @@ Every visible string. `{…}` are template values. Ticket fields are tracked cap
 
 Step 1
 - H2: `Var för sig, i hemlighet`
-- Text: `Du och Kim lägger till filmer ni vill se och sorterar dem i den ordning ni helst vill. Ingen ser den andras lista.`
+- Text: `Du och den du ser film med lägger till filmer ni vill se och sorterar dem i den ordning ni helst vill. Ingen ser den andras lista.`
 - Demo: `Du` · `Kim` · `Kims lista syns inte för dig.` · `Låst`
 
 Step 2

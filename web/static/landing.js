@@ -205,16 +205,65 @@
     measureCard();
   }
 
+  // Phones with the browser's toolbars often have only 560–720px of height.
+  // Rather than giving up the roll there, shrink each stub's demo (never the
+  // text) just enough to fit, down to 55%. The scratcher maps pointer
+  // positions from the canvas's rendered size, so scaling keeps it exact.
+  const MIN_FIT = 0.55;
+  // A stub's visible content extent, counting a scaled demo at its drawn size
+  // (offsets are layout boxes; `scale` does not change them).
+  function extent(s) {
+    let top = Infinity, bottom = -Infinity;
+    for (const c of s.children) {
+      let t = c.offsetTop, h = c.offsetHeight;
+      const z = parseFloat(c.style.scale) || 1;
+      if (z !== 1) { t += (h * (1 - z)) / 2; h *= z; }
+      top = Math.min(top, t);
+      bottom = Math.max(bottom, t + h);
+    }
+    return { top, bottom };
+  }
+  // Keep content clear of the step label at the top and inside the padding.
+  function bounds(s) {
+    const cs = getComputedStyle(s);
+    return { minTop: parseFloat(cs.paddingTop) - 8, maxBottom: s.clientHeight - parseFloat(cs.paddingBottom) + 8 };
+  }
+  function clearFit() {
+    stubs.forEach((s) => {
+      const d = s.querySelector(".demo");
+      if (d) { d.style.removeProperty("scale"); d.style.marginTop = ""; d.style.marginBottom = ""; }
+    });
+  }
+  function fitDemos() {
+    clearFit();
+    stubs.forEach((s) => {
+      const d = s.querySelector(".demo");
+      if (!d) return;
+      const h = d.offsetHeight;
+      let z = 1;
+      // Two passes: the centred layout shifts once the demo gives space back.
+      for (let i = 0; i < 3; i++) {
+        const { top, bottom } = extent(s);
+        const { minTop, maxBottom } = bounds(s);
+        const over = Math.max(0, bottom - maxBottom) + Math.max(0, minTop - top);
+        if (over <= 0) break;
+        z = Math.max(MIN_FIT, z - (over + 6) / h);
+        d.style.scale = z.toFixed(3);
+        const give = (h * (1 - z)) / 2;
+        d.style.marginTop = (-give).toFixed(1) + "px";
+        d.style.marginBottom = (-give).toFixed(1) + "px";
+        if (z === MIN_FIT) break;
+      }
+    });
+  }
+
   // Every stub's content must fit its stage; on short or zoomed screens the
   // roll would clip the explanation, so it stays a stack.
   function fits() {
     return stubs.every((s) => {
-      let top = Infinity, bottom = -Infinity;
-      for (const c of s.children) {
-        top = Math.min(top, c.offsetTop);
-        bottom = Math.max(bottom, c.offsetTop + c.offsetHeight);
-      }
-      return top >= 0 && bottom <= s.clientHeight + 1;
+      const { top, bottom } = extent(s);
+      const { minTop, maxBottom } = bounds(s);
+      return top >= minTop - 1 && bottom <= maxBottom + 1;
     });
   }
 
@@ -226,6 +275,7 @@
     inertSet = false;
     roll.classList.remove("is-rolling");
     lp.classList.remove("lp-motion");
+    clearFit();
     clearWritten();
     dealNow();
     stubs.forEach((s) => { s.inert = false; s.style.visibility = ""; s.removeAttribute("tabindex"); });
@@ -240,6 +290,7 @@
     roll.classList.add("is-rolling");
     lp.classList.add("lp-motion");
     measure();
+    fitDemos();
     if (!fits()) { toStatic(); return; }
     rolling = true;
     stubs.forEach((s) => s.setAttribute("tabindex", "-1"));
@@ -374,6 +425,7 @@
       if (reduce()) return;
       if (rolling) {
         measure();
+        fitDemos();
         if (!fits()) { toStatic(); return; }
         if (scratcher && !scratcher.started && !scratcher.done) scratcher.repaint();
         update();
