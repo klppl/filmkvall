@@ -1,7 +1,6 @@
 {{define "content"}}
 <section class="auth">
-  <p class="eyebrow">{{.App}} · Admin</p>
-  <h1 class="h1">Logga in</h1>
+  <h1 class="h1">Admininloggning</h1>
   {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
   <form method="post" action="/admin/login" class="form">
     <label class="field">

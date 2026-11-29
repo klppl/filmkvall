@@ -7,7 +7,7 @@
     const boardName = app.dataset.boardName || "";
     let board = await api("GET", bapi("/board")).catch((e) => ({ error: e.message }));
     if (board.error) {
-      app.replaceChildren(h("section.head", h("p.eyebrow", boardName), h("h1.h1", "Skrapbrädet")),
+      app.replaceChildren(h("section.head", h("h1.h1", "Skrapbrädet"), boardName ? h("p.rules-line", boardName) : null),
         h("div.note", h("strong", "Inte än. "), "Brädet byggs när avstämningen är klar."),
         h("p", { style: "margin-top:16px" }, h("a.btn-ghost", { href: page("") }, "Tillbaka")));
       return;
@@ -27,9 +27,9 @@
 
     app.replaceChildren(
       h("header.board-head",
-        h("h1.board-title", h("small", counter), "Skrapbrädet"),
+        h("h1.board-title", "Skrapbrädet"),
         h("div.board-tools", slumpa)),
-      rulesText ? h("p.rules-line", { style: "margin:-10px 0 18px" }, rulesText) : null,
+      h("p.rules-line", { style: "margin:-8px 0 18px" }, counter, rulesText ? " · " + rulesText : ""),
       tonightBox,
       h("div.board-frame", grid),
       h("div.btn-row", { style: "margin-top:18px;justify-content:space-between" },
@@ -65,8 +65,8 @@
     function tonightCard(t) {
       return h("button.tonight", { type: "button", onclick: () => openDetail({ tonight: true }) },
         poster(t, "thumb"),
-        h("div", h("div.tonight-label", "Kvällens film"), h("div.tonight-title", t.title),
-          h("div.tonight-sub", (t.year ? t.year + " · " : "") + (t.source === "bubblare" ? "från bubblarna" : "från brädet") + " · " + fmtDate(t.at))));
+        h("div", h("div.tonight-title", t.title),
+          h("div.tonight-sub", "Kvällens film · " + (t.year ? t.year + " · " : "") + (t.source === "bubblare" ? "från bubblarna" : "från brädet") + " · " + fmtDate(t.at))));
     }
 
     async function reload() {
@@ -290,6 +290,7 @@
 
     function renderDetail(s, f, ctx) {
       const meta = [];
+      if (ctx.tonight) meta.push("Kvällens film");
       if (f.year) meta.push(f.year);
       if (f.runtime) meta.push(Math.floor(f.runtime / 60) + " h " + (f.runtime % 60) + " min");
       if (f.genres && f.genres.length) meta.push(f.genres.join(", "));
@@ -297,7 +298,6 @@
         h("div.detail-hero",
           f.poster ? h("img.detail-poster", { src: f.poster, alt: "Affisch: " + f.title }) : h("div.detail-poster"),
           h("div",
-            ctx.tonight ? h("p.eyebrow", "Kvällens film") : null,
             h("h2.detail-title", f.title),
             f.original_title ? h("p.detail-orig", f.original_title) : null,
             h("p.detail-meta", meta.map((m) => h("span", String(m)))))),
@@ -441,10 +441,9 @@
     function showTonight(s, f) {
       s.body.replaceChildren(
         h("div.scratch-wrap",
-          h("p.eyebrow", { style: "margin:8px 0 0" }, "Kvällens film"),
           h("div.scratch-card.is-done", f.poster_large ? h("img", { src: f.poster_large, alt: "" }) : null),
           h("h2.scratch-reveal-title", f.title),
-          h("p.muted", { style: "margin:0;text-align:center" }, sub(f)),
+          h("p.muted", { style: "margin:0;text-align:center" }, "Kvällens film · " + sub(f)),
           h("button.btn", { type: "button", style: "width:100%", onclick: () => { s.close(); openDetail({ tonight: true }); } }, "Visa detaljer")));
     }
 

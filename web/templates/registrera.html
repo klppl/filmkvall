@@ -1,7 +1,6 @@
 {{define "content"}}
 <section class="auth">
   <a class="back" href="/login{{with .Form}}{{if .Invite}}?next=/inbjudan/{{.Invite}}{{end}}{{end}}">← Logga in</a>
-  <p class="eyebrow">{{.App}}</p>
   <h1 class="auth-title">Skapa konto</h1>
   {{if .Closed}}
   <p class="lede">Nya konton skapas av administratören. Hör av dig till den som driver den här Filmkvällen.</p>

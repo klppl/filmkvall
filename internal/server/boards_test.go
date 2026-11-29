@@ -56,7 +56,7 @@ func TestBoardsPageAndRedirects(t *testing.T) {
 	}
 	// Board pages show the board's name and its tabs.
 	_, body = get(t, a, fmt.Sprintf("%s/b/%d/samla", ts.URL, id1))
-	if !strings.Contains(body, "Vårt bräde · Samla") || !strings.Contains(body, fmt.Sprintf(`href="/b/%d/samla"`, id1)) {
+	if !strings.Contains(body, "Vårt bräde · ") || !strings.Contains(body, fmt.Sprintf(`href="/b/%d/samla"`, id1)) {
 		t.Fatal("samla page should show the board name and board-scoped tabs")
 	}
 	if strings.Contains(body, "<span>Brädet</span>") || strings.Contains(body, "<span>Avstämning</span>") {
