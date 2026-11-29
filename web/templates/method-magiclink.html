@@ -1,0 +1,45 @@
+{{define "method-login"}}
+{{if .Form.Sent}}<p class="note" role="status">{{.Form.Sent}}</p>{{end}}
+<label class="field">
+  <span>Mejladress</span>
+  <input type="email" name="email" required maxlength="254" autocomplete="email" autofocus>
+</label>
+<button type="submit" class="btn">Skicka inloggningslänk</button>
+{{end}}
+
+{{define "method-signup"}}
+<label class="field">
+  <span>Mejladress</span>
+  <input type="email" name="email" value="{{.Form.Email}}" required maxlength="254" autocomplete="email">
+</label>
+{{end}}
+
+{{define "method-settings"}}
+<section class="note settings-card" aria-labelledby="email-heading">
+  <h2 class="h2" id="email-heading">Mejladress</h2>
+  {{if .Email}}
+  <p class="settings-account">Nuvarande mejladress <strong class="settings-email">{{.Email}}</strong></p>
+  <form class="form" method="post" action="/installningar/mejl">
+    <div>
+      <label class="field">
+        <span>Ny mejladress</span>
+        <input type="email" name="email" required maxlength="254" autocomplete="email">
+      </label>
+    </div>
+    <p class="hint">Bekräfta bytet via en länk till din nya adress. Ett meddelande skickas också till din nuvarande adress.</p>
+    {{if .EmailError}}<p class="settings-message settings-error" role="alert">{{.EmailError}}</p>{{end}}
+    {{if .EmailOK}}<p class="settings-message settings-success" role="status">{{.EmailOK}}</p>{{end}}
+    <button type="submit" class="btn">Skicka bekräftelselänk</button>
+  </form>
+  {{else}}
+  <p class="hint">Kontot saknar mejladress. Be administratören lägga till en.</p>
+  {{end}}
+</section>
+{{end}}
+
+{{define "method-admin-create"}}
+<label class="field">
+  <span>Mejladress</span>
+  <input type="email" name="email" value="{{.Form.email}}" required maxlength="254" autocomplete="off">
+</label>
+{{end}}

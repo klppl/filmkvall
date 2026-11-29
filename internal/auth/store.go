@@ -269,18 +269,22 @@ func newSessionToken() (string, error) {
 
 // CreateSession starts a session and returns the raw cookie token.
 func (s *Store) CreateSession(ctx context.Context, userID int64) (string, time.Time, error) {
+	return s.createSession(ctx, s.DB, userID)
+}
+
+func (s *Store) createSession(ctx context.Context, q queryer, userID int64) (string, time.Time, error) {
 	tok, err := newSessionToken()
 	if err != nil {
 		return "", time.Time{}, err
 	}
 	exp := s.Now().UTC().Add(SessionTTL)
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO sessions(token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
+	_, err = q.ExecContext(ctx, `INSERT INTO sessions(token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
 		hashToken(tok), userID, s.now(), exp.Format(timeFmt))
 	if err != nil {
 		return "", time.Time{}, err
 	}
 	// Opportunistic cleanup of expired sessions.
-	_, _ = s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at < ?`, s.now())
+	_, _ = q.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at < ?`, s.now())
 	return tok, exp, nil
 }
 

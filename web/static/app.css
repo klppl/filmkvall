@@ -513,6 +513,7 @@ svg.dice path:nth-child(2) { stroke-width: 3; }
 .settings-stack { display: grid; gap: 18px; }
 .settings-account { margin: 0; font-size: 14px; color: var(--cream-2); }
 .settings-account strong { color: var(--cream); margin-left: 6px; }
+.settings-email { overflow-wrap: anywhere; }
 .waiting-card { max-width: 720px; margin: -8px 0 24px; display: grid; gap: 12px; }
 .invite-panel { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
 .invite-qr { flex: none; width: 168px; height: 168px; border-radius: var(--r-m); background: #fff; }

@@ -11,6 +11,7 @@ import (
 type AdminUser struct {
 	ID                                     int64
 	Username, Name, CreatedAt, LastLoginAt string
+	Email                                  string
 	Boards                                 int
 	HasPassword                            bool
 }
@@ -88,7 +89,7 @@ func (s *Service) AdminDashboard(ctx context.Context) (AdminDashboard, error) {
 
 func adminUsers(ctx context.Context, q queryer) ([]AdminUser, error) {
 	// Player sessions record their creation time and expiry, not activity on each request.
-	rows, err := q.QueryContext(ctx, `SELECT u.id, u.username, u.name, u.password_hash IS NOT NULL, u.created_at,
+	rows, err := q.QueryContext(ctx, `SELECT u.id, u.username, u.name, u.password_hash IS NOT NULL, u.created_at, COALESCE(u.email, ''),
 		COALESCE((SELECT MAX(created_at) FROM sessions WHERE user_id = u.id), ''),
 		(SELECT COUNT(*) FROM board_members WHERE user_id = u.id)
 		FROM users u ORDER BY u.id`)
@@ -99,7 +100,7 @@ func adminUsers(ctx context.Context, q queryer) ([]AdminUser, error) {
 	var users []AdminUser
 	for rows.Next() {
 		var u AdminUser
-		if err := rows.Scan(&u.ID, &u.Username, &u.Name, &u.HasPassword, &u.CreatedAt, &u.LastLoginAt, &u.Boards); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.Name, &u.HasPassword, &u.CreatedAt, &u.Email, &u.LastLoginAt, &u.Boards); err != nil {
 			return nil, err
 		}
 		users = append(users, u)

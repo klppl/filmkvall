@@ -23,7 +23,7 @@
       <span>Användarnamn</span>
       <input type="text" name="username" value="{{.Form.Username}}" required minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,31}" autocomplete="username" autocapitalize="none" spellcheck="false">
     </label>
-    <p class="hint">3–32 tecken: a–z, 0–9, punkt, understreck eller bindestreck. Du loggar in med det; bara de du delar bräde med ser det.</p>
+    <p class="hint">3–32 tecken: a–z, 0–9, punkt, understreck eller bindestreck. {{if eq .Method "password"}}Du loggar in med det. {{end}}Bara de du delar bräde med ser det.</p>
     <label class="field">
       <span>Visningsnamn</span>
       <input type="text" name="name" value="{{.Form.Name}}" required maxlength="{{.MaxName}}" autocomplete="nickname">

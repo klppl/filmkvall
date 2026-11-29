@@ -62,9 +62,12 @@ Var och en skapar ett konto på `/registrera`. Med `SIGNUP=invite` behövs en re
 |---|---|---|
 | `TMDB_API_KEY` | – | krävs, från themoviedb.org |
 | `MDBLIST_API_KEY` | – | valfri, för betyg, från mdblist.com |
-| `PUBLIC_URL` | – | adressen appen nås på, för inbjudningslänkar och QR-koder |
+| `PUBLIC_URL` | – | publik adress för länkar och QR-koder, krävs med `magiclink` |
 | `SIGNUP` | `invite` | `invite`: kod eller brädinbjudan, `open`: alla, `closed`: bara admin skapar konton |
-| `AUTH_MODE` | `password` | inloggning: användarnamn och lösenord |
+| `AUTH_MODE` | `password` | `password` för lösenord eller `magiclink` för mejllänk |
+| `RESEND_API_KEY` | – | API-nyckel för Resend, krävs med `magiclink` |
+| `MAIL_FROM` | – | verifierad avsändare hos Resend, krävs med `magiclink` |
+| `RESEND_BASE_URL` | `https://api.resend.com` | alternativ basadress för test |
 | `COOKIE_SECURE` | `false` | `true` bakom HTTPS |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | aktiverar `/admin`: konton, återställning och registreringskoder |
 | `DATA_DIR` | `/data` | databas och affischer |
