@@ -1,53 +1,45 @@
 # Filmkväll
 
-**Movie night for two, without the 40-minute scroll.**
+[![License: Lagom](https://img.shields.io/badge/license-lagom-9E2B25)](LICENSE)
 
-Each of you secretly ranks the films you want to see. Filmkväll merges the two
-lists into a board of 50 golden tiles. On movie night you scratch one, and that's
-what you're watching.
+**Filmkväll för två, utan 40 minuters scrollande.**
 
-![The scratch board](docs/screenshots/bradet.jpg)
+Ni gör varsin hemlig topplista. Appen slår ihop dem till ett skrapbräde med 50 filmer.
+På filmkvällen skrapar ni fram en, och det är den ni ser.
 
-## Why it's fun
+![Skrapbrädet](docs/screenshots/bradet.jpg)
 
-- **Secret lists.** Neither of you sees the other's picks, or even whether they're done.
-- **Fair merge.** Films you both picked go straight on the board. For every shared film
-  you each propose a new one, and a coin flip decides who gets the slot.
-- **Real scratch cards.** Scratch with a finger or the mouse, or hit *Slumpa* to let fate pick.
-- **Everything you need to press play.** Ratings from IMDb, Rotten Tomatoes, Metacritic
-  and Letterboxd, Swedish streaming services, the trailer, and who picked it.
-- **A way out.** Not feeling it? Swap the film for a reserve (*bubblare*), and it gets
-  shuffled back under a tile.
-- **Blind ratings.** Rate what you've watched from 1 to 10. Scores stay hidden until you've both voted.
+- **Hemliga listor.** Ingen ser den andras val.
+- **Rättvis lottning.** Gemensamma filmer går direkt in. Resten avgörs med lottdragning.
+- **Skrapa på riktigt.** Med fingret eller musen, eller tryck *Slumpa*.
+- **Allt inför kvällen.** Betyg, svenska streamingtjänster, trailer och vem som valde filmen.
+- **Byt ut.** Inte sugen? Ta en bubblare i stället.
+- **Blinda betyg.** Era betyg syns först när båda har röstat.
 
-| Scratch | The details |
+| | |
 |---|---|
-| ![Scratching a tile](docs/screenshots/skrapa.jpg) | ![Film details with ratings and streaming](docs/screenshots/detalj.jpg) |
-| **Build your list** | **The draw** |
-| ![Building a private list](docs/screenshots/samla.jpg) | ![Reconciliation and coin flips](docs/screenshots/avstamning.jpg) |
-| **Seen films** | **On your phone** |
-| ![Blind ratings](docs/screenshots/sedda.jpg) | <img src="docs/screenshots/mobil.jpg" alt="Board on mobile" width="300"> |
+| ![Skrapa](docs/screenshots/skrapa.jpg) | ![Detaljvy](docs/screenshots/detalj.jpg) |
+| ![Min lista](docs/screenshots/samla.jpg) | ![Lottning](docs/screenshots/avstamning.jpg) |
+| ![Sedda filmer](docs/screenshots/sedda.jpg) | <img src="docs/screenshots/mobil.jpg" alt="Mobil" width="300"> |
 
-## Run it
+## Kom igång
 
-A multi-arch image (`amd64`, `arm64`) is published at `ghcr.io/klppl/filmkvall`. It's a
-private package, so log in once with a GitHub token that has `read:packages`:
-`docker login ghcr.io -u <github-user>`.
+Imagen `ghcr.io/klppl/filmkvall` finns för `amd64` och `arm64`. Paketet är privat, så
+logga in först med en GitHub-token som har `read:packages`: `docker login ghcr.io`.
 
 ```yaml
 services:
   filmkvall:
-    image: ghcr.io/klppl/filmkvall:latest   # or pin a release, e.g. :v0.1.0
-    container_name: filmkvall
+    image: ghcr.io/klppl/filmkvall:latest
     restart: unless-stopped
     ports:
       - "8080:8080"
     environment:
-      TMDB_API_KEY: ${TMDB_API_KEY}          # required for search
-      MDBLIST_API_KEY: ${MDBLIST_API_KEY:-}  # optional, ratings
+      TMDB_API_KEY: ${TMDB_API_KEY}
+      MDBLIST_API_KEY: ${MDBLIST_API_KEY:-}
       USER1_NAME: Alexander
       USER2_NAME: Malin
-      COOKIE_SECURE: "false"                 # "true" behind an HTTPS proxy
+      COOKIE_SECURE: "false"   # "true" bakom HTTPS
     volumes:
       - filmkvall-data:/data
 
@@ -55,41 +47,32 @@ volumes:
   filmkvall-data:
 ```
 
-Put the keys in a `.env` next to it (see `.env.example`), then `docker compose up -d`.
-This works as a Dockge stack too. To update, run `docker compose pull && docker compose up -d`.
-To build from source instead, run `docker compose up -d --build` in this repo.
+Lägg nycklarna i en `.env` (se `.env.example`) och kör `docker compose up -d`.
+Uppdatera med `docker compose pull && docker compose up -d`.
 
-On the first visit, each person picks their name and sets a password. There's no admin.
+Vid första besöket väljer var och en sitt namn och sätter ett lösenord.
 
-### API keys
+## Inställningar
 
-- **TMDB** (required): themoviedb.org → Settings → API. Either the v3 key or the v4 read token works.
-- **MDBList** (optional, ratings): mdblist.com → Preferences → API key. If it's missing, ratings are left out.
-
-### Configuration
-
-| Variable | Default | |
+| Variabel | Standard | |
 |---|---|---|
-| `TMDB_API_KEY` | – | v3 key or v4 read token |
-| `MDBLIST_API_KEY` | – | optional |
-| `USER1_NAME` / `USER2_NAME` | `Alexander` / `Malin` | the two fixed user slots |
-| `COOKIE_SECURE` | `false` | `true` behind HTTPS |
-| `DATA_DIR` | `./data` (`/data` in Docker) | SQLite database + poster cache |
+| `TMDB_API_KEY` | – | krävs, från themoviedb.org |
+| `MDBLIST_API_KEY` | – | valfri, för betyg, från mdblist.com |
+| `USER1_NAME` / `USER2_NAME` | `Alexander` / `Malin` | |
+| `COOKIE_SECURE` | `false` | `true` bakom HTTPS |
+| `DATA_DIR` | `/data` | databas och affischer |
 | `PORT` | `8080` | |
 
-The container runs as uid 65532. If you bind-mount a host folder, `chown 65532` it first.
-To back up the data, stop the stack and tar the `/data` volume.
+## Utveckling
 
-## Development
-
-A single Go binary (Go 1.27+) with SQLite (no CGO) and vanilla JS, all embedded.
+Go 1.27+. Utan nycklar, mot en låtsas-TMDB:
 
 ```sh
-go test ./...
-go run ./cmd/devfake &   # fake TMDB + MDBList on :8090, no keys needed
+go run ./cmd/devfake &
 TMDB_API_KEY=dev TMDB_BASE_URL=http://localhost:8090/3 TMDB_IMAGE_URL=http://localhost:8090/t/p \
 MDBLIST_API_KEY=dev MDBLIST_BASE_URL=http://localhost:8090/mdb go run ./cmd/filmkvall
 ```
 
-The film behind each tile never reaches the browser until it's scratched. A
-no-leak test covers every endpoint in every phase.
+## Licens
+
+[Lagom](LICENSE).
