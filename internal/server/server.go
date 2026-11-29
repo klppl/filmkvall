@@ -88,7 +88,7 @@ func New(cfg config.Config, db *sql.DB) (*Server, error) {
 	}
 	s.assetV = staticVersion()
 	methodTmpl := "templates/method-" + cfg.AuthMode + ".html"
-	pages := []string{"login", "registrera", "inbjudan", "brader", "samla", "avstamning", "bradet", "bubblare", "sedda", "installningar", "om"}
+	pages := []string{"login", "registrera", "inbjudan", "brader", "samla", "avstamning", "bradet", "bubblare", "sedda", "installningar", "om", "landing"}
 	if pp, ok := m.(pageProvider); ok {
 		pages = append(pages, pp.Pages()...)
 	}
@@ -123,6 +123,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
 	mux.HandleFunc("GET /om", s.handleAbout)
+	mux.HandleFunc("GET /landing/img/{name}", s.handleLandingPoster)
 	mux.HandleFunc("GET /login", s.handleLoginForm)
 	mux.HandleFunc("POST /login", s.handleLoginPost)
 	mux.HandleFunc("POST /logout", s.handleLogout)
@@ -133,7 +134,7 @@ func (s *Server) Handler() http.Handler {
 
 	auth := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.requireUser(h)) }
 	s.method.Routes(func(p string, h http.HandlerFunc) { mux.HandleFunc(p, h) }, auth)
-	auth("GET /{$}", s.handleHome)
+	mux.HandleFunc("GET /{$}", s.handleRoot)
 	auth("GET /brader", s.handleBoards)
 	auth("POST /brader", s.handleBoardCreate)
 	auth("GET /sedda", s.page("sedda"))

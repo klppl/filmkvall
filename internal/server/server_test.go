@@ -123,8 +123,13 @@ func get(t *testing.T, c *http.Client, u string) (*http.Response, string) {
 func TestUnauthenticated(t *testing.T) {
 	ts := newTestServer(t)
 	c := client(t)
-	if r, _ := get(t, c, ts.URL+"/"); r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/login" {
-		t.Fatalf("home should redirect to login, got %d", r.StatusCode)
+	// Visitors get the public landing page; it links to login and sign-up.
+	if r, body := get(t, c, ts.URL+"/"); r.StatusCode != http.StatusOK || !strings.Contains(body, `href="/login"`) || !strings.Contains(body, "Kör din egen") {
+		t.Fatalf("home should show the landing page, got %d", r.StatusCode)
+	}
+	// Only allowlisted posters are served without login.
+	if r, _ := get(t, c, ts.URL+"/landing/img/notallowed.jpg"); r.StatusCode != http.StatusNotFound {
+		t.Fatalf("unlisted landing poster: %d", r.StatusCode)
 	}
 	if r, _ := get(t, c, ts.URL+"/brader"); r.Header.Get("Location") != "/login?next=%2Fbrader" {
 		t.Fatalf("pages redirect to login and back: %s", r.Header.Get("Location"))

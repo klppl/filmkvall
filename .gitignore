@@ -3,3 +3,6 @@
 *.db
 *.db-*
 .env
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/questions/
