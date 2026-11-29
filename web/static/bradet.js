@@ -12,7 +12,7 @@
       return;
     }
     let busy = false;
-    const grid = h("div.board", { role: "list", "aria-label": "Skrapbrädet, 50 brickor" });
+    const grid = h("div.board", { role: "group", "aria-label": "Skrapbrädet, 50 brickor" });
     const tonightBox = h("div");
     const counter = h("span");
     const slumpa = h("button.btn", { type: "button" }, svg(ICON.dice, "dice"), "Slumpa");
@@ -45,12 +45,12 @@
       const num = String(t.n).padStart(2, "0");
       if (!t.revealed) {
         const ic = (window.GENRE_ICONS[t.icon] || window.GENRE_ICONS.film).label;
-        return h("button.tile.is-hidden", { type: "button", role: "listitem", "data-id": t.id,
+        return h("button.tile.is-hidden", { type: "button", "data-id": t.id,
           "aria-label": "Bricka " + t.n + ", dold, " + ic + ". Skrapa.", onclick: () => openScratch(t) },
         h("span.tile-num", num), h("span.tile-icon", window.genreSVG(t.icon)));
       }
       const f = t.film;
-      return h("button.tile.is-revealed", { type: "button", role: "listitem", "data-id": t.id,
+      return h("button.tile.is-revealed", { type: "button", "data-id": t.id,
         "aria-label": "Bricka " + t.n + ": " + f.title + (t.seen ? ", sedd" : ""), onclick: () => openDetail({ tile: t.id }) },
       f.poster ? h("img", { src: f.poster, alt: "", loading: "lazy", decoding: "async" }) : h("span.tile-noposter", f.title),
       h("span.tile-num", num),
@@ -303,7 +303,7 @@
       if (f.ratings && f.ratings.length) {
         kids.push(h("section.detail-section", h("h3", "Betyg"), h("div.ratings", f.ratings.map((r) => {
           const val = r.max === 100 ? Math.round(r.value) + "" : (Math.round(r.value * 10) / 10).toLocaleString("sv-SE");
-          const inner = [h("span.rating-val", val), h("span.rating-max", r.max === 100 ? "%" : " / " + r.max), h("span.rating-src", r.label)];
+          const inner = [h("span.rating-val", val), h("span.rating-max", r.source === "tomatoes" || r.source === "popcorn" ? "%" : " / " + r.max), h("span.rating-src", r.label)];
           return r.url ? h("a.rating", { href: r.url, target: "_blank", rel: "noopener" }, inner) : h("div.rating", inner);
         }))));
       }

@@ -102,7 +102,7 @@
     const close = () => { if (d.open) d.close(); };
     const d = h("dialog.sheet" + (opts.cls ? "." + opts.cls : ""), { "aria-label": opts.label || "Dialog" },
       h("button.icon-btn.sheet-close", { type: "button", "aria-label": "Stäng", onclick: close }, svg(ICON.x)),
-      h("div.sheet-scroll", h("div.sheet-grip"), body));
+      h("div.sheet-scroll", { tabindex: "-1", autofocus: true }, h("div.sheet-grip"), body));
     d.addEventListener("click", (e) => { if (e.target === d) close(); });
     d.addEventListener("close", () => { d.remove(); if (opts.onClose) opts.onClose(); });
     document.body.appendChild(d);
