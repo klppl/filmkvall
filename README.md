@@ -62,8 +62,7 @@ Vid första besöket väljer var och en sitt namn och sätter ett lösenord.
 | `MDBLIST_API_KEY` | – | valfri, för betyg, från mdblist.com |
 | `USER1_NAME` / `USER2_NAME` | `Alexander` / `Malin` | standardnamn som kan ändras i appen |
 | `COOKIE_SECURE` | `false` | `true` bakom HTTPS |
-| `ADMIN_USERNAME` | — | Användarnamn för det separata adminkontot på `/admin`. Båda adminvärdena måste anges för att aktivera sidan. |
-| `ADMIN_PASSWORD` | — | Lösenord för adminkontot. Lägg värdet i `.env`. |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | valfritt, aktiverar `/admin` |
 | `DATA_DIR` | `/data` | databas och affischer |
 | `PORT` | `8080` | |
 
