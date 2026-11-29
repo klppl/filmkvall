@@ -58,7 +58,7 @@ at `/data`. The container runs as a non-root user (uid 65532). If you bind-mount
 a host folder instead of the named volume, `chown 65532 <folder>` it first.
 Behind an HTTPS reverse proxy, set `COOKIE_SECURE=true`.
 
-Backup: `docker compose stop && docker run --rm -v filmkvall_filmkvall-data:/d -v "$PWD":/b alpine tar czf /b/filmkvall-backup.tgz -C /d .`
+Backup (the volume is named `<compose project>_filmkvall-data`, see `docker volume ls`): `docker compose stop && docker run --rm -v <project>_filmkvall-data:/d -v "$PWD":/b alpine tar czf /b/filmkvall-backup.tgz -C /d .`
 
 ## Run locally (Go 1.27+)
 
