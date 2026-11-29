@@ -10,11 +10,15 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"filmkvall/internal/auth"
 	"filmkvall/internal/config"
+	"filmkvall/internal/mdblist"
+	"filmkvall/internal/movies"
+	"filmkvall/internal/tmdb"
 	"filmkvall/web"
 )
 
@@ -23,15 +27,28 @@ const CookieName = "fk_session"
 
 // Server holds dependencies for handlers.
 type Server struct {
-	Cfg   config.Config
-	DB    *sql.DB
-	Auth  *auth.Store
-	pages map[string]*template.Template
+	Cfg    config.Config
+	DB     *sql.DB
+	Auth   *auth.Store
+	Movies *movies.Service
+	pages  map[string]*template.Template
 }
 
 // New builds a Server and parses templates.
 func New(cfg config.Config, db *sql.DB) (*Server, error) {
-	s := &Server{Cfg: cfg, DB: db, Auth: auth.NewStore(db), pages: map[string]*template.Template{}}
+	tc := tmdb.New(cfg.TMDBAPIKey)
+	if cfg.TMDBBaseURL != "" {
+		tc.BaseURL = cfg.TMDBBaseURL
+	}
+	if cfg.TMDBImageURL != "" {
+		tc.ImageURL = cfg.TMDBImageURL
+	}
+	mc := mdblist.New(cfg.MDBListKey)
+	if cfg.MDBListBaseURL != "" {
+		mc.BaseURL = cfg.MDBListBaseURL
+	}
+	s := &Server{Cfg: cfg, DB: db, Auth: auth.NewStore(db), Movies: movies.New(db, tc, mc, cfg.DataDir),
+		pages: map[string]*template.Template{}}
 	funcs := template.FuncMap{
 		"initial": func(name string) string {
 			r, _ := utf8.DecodeRuneInString(name)
@@ -62,6 +79,8 @@ func (s *Server) Handler() http.Handler {
 
 	mux.Handle("GET /{$}", s.requireUser(http.HandlerFunc(s.handleHome)))
 	mux.Handle("GET /api/me", s.requireUser(http.HandlerFunc(s.handleAPIMe)))
+	mux.Handle("GET /api/search", s.requireUser(http.HandlerFunc(s.handleSearch)))
+	mux.Handle("GET /img/{size}/{name}", s.requireUser(http.HandlerFunc(s.handleImage)))
 
 	return s.withUser(sameOrigin(mux))
 }
@@ -134,3 +153,5 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, data map
 		log.Printf("render %s: %v", page, err)
 	}
 }
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }

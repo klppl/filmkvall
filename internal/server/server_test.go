@@ -12,16 +12,26 @@ import (
 
 	"filmkvall/internal/config"
 	"filmkvall/internal/db"
+	"filmkvall/internal/fakeapi"
 )
 
 func newTestServer(t *testing.T) *httptest.Server {
+	ts, _ := newTestApp(t)
+	return ts
+}
+
+func newTestApp(t *testing.T) (*httptest.Server, *Server) {
 	t.Helper()
 	d, err := db.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	s, err := New(config.Config{User1Name: "Alexander", User2Name: "Malin"}, d)
+	fake := httptest.NewServer(fakeapi.New(150).Handler())
+	t.Cleanup(fake.Close)
+	s, err := New(config.Config{User1Name: "Alexander", User2Name: "Malin", DataDir: t.TempDir(),
+		TMDBAPIKey: "test", TMDBBaseURL: fake.URL + "/3", TMDBImageURL: fake.URL + "/t/p",
+		MDBListKey: "test", MDBListBaseURL: fake.URL + "/mdb"}, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +40,36 @@ func newTestServer(t *testing.T) *httptest.Server {
 	}
 	ts := httptest.NewServer(s.Handler())
 	t.Cleanup(ts.Close)
-	return ts
+	return ts, s
+}
+
+// login sets up the password for a slot and returns a logged-in client.
+func login(t *testing.T, ts *httptest.Server, slot string) *http.Client {
+	t.Helper()
+	c := client(t)
+	r := post(t, c, ts.URL+"/login/"+slot, url.Values{"action": {"setup"}, "password": {"popcorn-" + slot}, "confirm": {"popcorn-" + slot}})
+	if r.StatusCode != http.StatusSeeOther {
+		r = post(t, c, ts.URL+"/login/"+slot, url.Values{"action": {"login"}, "password": {"popcorn-" + slot}})
+	}
+	if r.StatusCode != http.StatusSeeOther {
+		t.Fatalf("login %s: %d", slot, r.StatusCode)
+	}
+	return c
+}
+
+func TestSearchAndImages(t *testing.T) {
+	ts := newTestServer(t)
+	c := login(t, ts, "1")
+	r, body := get(t, c, ts.URL+"/api/search?q=stockholm")
+	if r.StatusCode != 200 || !strings.Contains(body, `"poster":"/img/w342/p`) {
+		t.Fatalf("search: %d %s", r.StatusCode, body)
+	}
+	if r, _ := get(t, c, ts.URL+"/img/w342/p1001.svg"); r.StatusCode != 200 {
+		t.Fatalf("image proxy: %d", r.StatusCode)
+	}
+	if r, _ := get(t, client(t), ts.URL+"/img/w342/p1001.svg"); r.StatusCode == 200 {
+		t.Fatal("image proxy must require login")
+	}
 }
 
 func client(t *testing.T) *http.Client {

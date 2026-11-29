@@ -18,6 +18,11 @@ type Config struct {
 	User1Name    string
 	User2Name    string
 	CookieSecure bool
+
+	// Dev/test overrides for the upstream APIs (see cmd/devfake).
+	TMDBBaseURL    string
+	TMDBImageURL   string
+	MDBListBaseURL string
 }
 
 // Load reads configuration from the environment, applying defaults.
@@ -30,6 +35,10 @@ func Load() Config {
 		User1Name:    env("USER1_NAME", "Alexander"),
 		User2Name:    env("USER2_NAME", "Malin"),
 		CookieSecure: os.Getenv("COOKIE_SECURE") == "true",
+
+		TMDBBaseURL:    os.Getenv("TMDB_BASE_URL"),
+		TMDBImageURL:   os.Getenv("TMDB_IMAGE_URL"),
+		MDBListBaseURL: os.Getenv("MDBLIST_BASE_URL"),
 	}
 }
 
