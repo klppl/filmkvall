@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -77,6 +78,18 @@ func (f *flexNum) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// flexURL keeps a rating link only when it is an absolute http(s) URL.
+// MDBList sometimes sends a bare id (a number) here instead of a link.
+type flexURL string
+
+func (f *flexURL) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil && (strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "http://")) {
+		*f = flexURL(s)
+	}
+	return nil
+}
+
 // Ratings returns ratings for a TMDB movie id.
 func (c *Client) Ratings(ctx context.Context, tmdbID int64) ([]Rating, error) {
 	if !c.Enabled() {
@@ -108,7 +121,7 @@ func (c *Client) Ratings(ctx context.Context, tmdbID int64) ([]Rating, error) {
 			Source string   `json:"source"`
 			Value  *flexNum `json:"value"`
 			Votes  *flexNum `json:"votes"`
-			URL    string   `json:"url"`
+			URL    flexURL  `json:"url"`
 		} `json:"ratings"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
@@ -120,7 +133,7 @@ func (c *Client) Ratings(ctx context.Context, tmdbID int64) ([]Rating, error) {
 			if r.Source != s.key || r.Value == nil || *r.Value <= 0 {
 				continue
 			}
-			rt := Rating{Source: s.key, Label: s.label, Value: float64(*r.Value), Max: s.max, URL: r.URL}
+			rt := Rating{Source: s.key, Label: s.label, Value: float64(*r.Value), Max: s.max, URL: string(r.URL)}
 			if r.Votes != nil {
 				rt.Votes = int(*r.Votes)
 			}

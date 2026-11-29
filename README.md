@@ -1,67 +1,43 @@
 # Filmkväll
 
-A private movie-night app for two people. Each of you builds a secret ranked
-watchlist, the app reconciles the two lists into a board of 50 films, and on
-movie night you scratch a hidden tile to see what you're watching.
+**Movie night for two, without the 40-minute scroll.**
 
-The name is a placeholder: change `AppName` in `internal/config/config.go`.
+Each of you secretly ranks the films you want to see. Filmkväll merges the two
+lists into a board of 50 golden tiles. On movie night you scratch one, and that's
+what you're watching.
 
-## How it works
+![The scratch board](docs/screenshots/bradet.jpg)
 
-1. **Samla (collect).** Each person searches TMDB and builds a private, ranked
-   list (drag and drop). The top 25 are your main picks; anything below becomes
-   a secret *bubblare* (reserve). You can lock once you have 25. Locking is final.
-   Nothing about the other list is visible, not even whether they have locked.
-2. **Avstämning (reconciliation).** When both have locked, films on both main
-   lists go on the board once ("chosen by both") and you both see which ones.
-   For N shared films there are N open slots. Each person proposes N new films
-   (hidden from the other until both submit). Per slot the server draws a
-   winner with `crypto/rand`; the loser becomes a bubblare. Identical proposals
-   are simply chosen. A proposal already on the board is rejected with "Den finns
-   redan i potten" without saying whose it was. If both proposals for a slot
-   ended up on the board via earlier slots, that slot is reopened for another round.
-   Afterwards the remaining candidates from both lists join a shared bubblare
-   pool (deduped).
-3. **Skrapbrädet (the board).** 50 shuffled tiles show only a genre icon. The
-   client gets just an opaque tile id, the icon and a revealed flag; the film
-   comes from `POST /api/board/tiles/{id}/reveal`. Scratch any tile, or press
-   *Slumpa* for a random one. Revealed tiles open a detail sheet with ratings
-   (MDBList), Swedish streaming providers, trailer and "valdes av" (can be
-   turned off).
-4. **Byt ut (swap).** Don't want the film you scratched? Pick a bubblare (or
-   randomise one). It becomes *kvällens film*, and the rejected film is covered
-   again and reshuffled among the hidden tiles. The board stays at 50, and a log
-   records each swap.
-5. **Sedda filmer.** Mark a film as seen and rate it 1–10. Each score stays
-   private until both of you have rated.
+## Why it's fun
 
-## API keys
+- **Secret lists.** Neither of you sees the other's picks, or even whether they're done.
+- **Fair merge.** Films you both picked go straight on the board. For every shared film
+  you each propose a new one, and a coin flip decides who gets the slot.
+- **Real scratch cards.** Scratch with a finger or the mouse, or hit *Slumpa* to let fate pick.
+- **Everything you need to press play.** Ratings from IMDb, Rotten Tomatoes, Metacritic
+  and Letterboxd, Swedish streaming services, the trailer, and who picked it.
+- **A way out.** Not feeling it? Swap the film for a reserve (*bubblare*), and it gets
+  shuffled back under a tile.
+- **Blind ratings.** Rate what you've watched from 1 to 10. Scores stay hidden until you've both voted.
 
-- **TMDB** (required for search): create an account at themoviedb.org →
-  Settings → API. Either the *API Key* (v3) or the *API Read Access Token* (v4)
-  works in `TMDB_API_KEY`.
-- **MDBList** (optional, ratings): mdblist.com → Preferences → API key, in
-  `MDBLIST_API_KEY`. If it's missing or down, ratings are simply left out.
+| Scratch | The details |
+|---|---|
+| ![Scratching a tile](docs/screenshots/skrapa.jpg) | ![Film details with ratings and streaming](docs/screenshots/detalj.jpg) |
+| **Build your list** | **The draw** |
+| ![Building a private list](docs/screenshots/samla.jpg) | ![Reconciliation and coin flips](docs/screenshots/avstamning.jpg) |
+| **Seen films** | **On your phone** |
+| ![Blind ratings](docs/screenshots/sedda.jpg) | <img src="docs/screenshots/mobil.jpg" alt="Board on mobile" width="300"> |
 
-The app starts without keys. Search then shows a clear error message.
+## Run it
 
-## Run the prebuilt image (server)
-
-A multi-arch image (`linux/amd64`, `linux/arm64`) is published to GitHub
-Container Registry as `ghcr.io/klppl/filmkvall`. The package is private, so log
-in once on the server with a GitHub token that has `read:packages`:
-
-```sh
-docker login ghcr.io -u <github-user>
-```
-
-Save this as `docker-compose.yml` next to a `.env` (see `.env.example`), then
-run `docker compose up -d`. It works as a Dockge stack too:
+A multi-arch image (`amd64`, `arm64`) is published at `ghcr.io/klppl/filmkvall`. It's a
+private package, so log in once with a GitHub token that has `read:packages`:
+`docker login ghcr.io -u <github-user>`.
 
 ```yaml
 services:
   filmkvall:
-    image: ghcr.io/klppl/filmkvall:latest
+    image: ghcr.io/klppl/filmkvall:latest   # or pin a release, e.g. :v0.1.0
     container_name: filmkvall
     restart: unless-stopped
     ports:
@@ -79,91 +55,41 @@ volumes:
   filmkvall-data:
 ```
 
-To update: `docker compose pull && docker compose up -d`.
+Put the keys in a `.env` next to it (see `.env.example`), then `docker compose up -d`.
+This works as a Dockge stack too. To update, run `docker compose pull && docker compose up -d`.
+To build from source instead, run `docker compose up -d --build` in this repo.
 
-## Build and run with Docker Compose (from source)
+On the first visit, each person picks their name and sets a password. There's no admin.
 
-```sh
-cp .env.example .env        # fill in TMDB_API_KEY (and MDBLIST_API_KEY)
-docker compose up -d --build
-# open http://<server>:8080
-```
+### API keys
 
-Data (SQLite database plus cached posters) lives in the `filmkvall-data` volume
-at `/data`. The container runs as a non-root user (uid 65532). If you bind-mount
-a host folder instead of the named volume, `chown 65532 <folder>` it first.
-Behind an HTTPS reverse proxy, set `COOKIE_SECURE=true`.
+- **TMDB** (required): themoviedb.org → Settings → API. Either the v3 key or the v4 read token works.
+- **MDBList** (optional, ratings): mdblist.com → Preferences → API key. If it's missing, ratings are left out.
 
-Backup (the volume is named `<compose project>_filmkvall-data`, see `docker volume ls`): `docker compose stop && docker run --rm -v <project>_filmkvall-data:/d -v "$PWD":/b alpine tar czf /b/filmkvall-backup.tgz -C /d .`
-
-## Run locally (Go 1.27+)
-
-```sh
-TMDB_API_KEY=... go run ./cmd/filmkvall    # http://localhost:8080, data in ./data
-```
-
-To develop without real keys, run the fake TMDB/MDBList server (150 invented
-films with generated posters):
-
-```sh
-go run ./cmd/devfake &                     # :8090
-TMDB_API_KEY=dev TMDB_BASE_URL=http://localhost:8090/3 TMDB_IMAGE_URL=http://localhost:8090/t/p \
-MDBLIST_API_KEY=dev MDBLIST_BASE_URL=http://localhost:8090/mdb go run ./cmd/filmkvall
-```
-
-## Configuration
+### Configuration
 
 | Variable | Default | |
 |---|---|---|
 | `TMDB_API_KEY` | – | v3 key or v4 read token |
 | `MDBLIST_API_KEY` | – | optional |
-| `DATA_DIR` | `./data` (`/data` in Docker) | SQLite + image cache |
-| `PORT` | `8080` | |
-| `USER1_NAME` / `USER2_NAME` | `Alexander` / `Malin` | the two fixed user slots; renaming keeps the account |
+| `USER1_NAME` / `USER2_NAME` | `Alexander` / `Malin` | the two fixed user slots |
 | `COOKIE_SECURE` | `false` | `true` behind HTTPS |
+| `DATA_DIR` | `./data` (`/data` in Docker) | SQLite database + poster cache |
+| `PORT` | `8080` | |
 
-## Accounts
+The container runs as uid 65532. If you bind-mount a host folder, `chown 65532` it first.
+To back up the data, stop the stack and tar the `/data` volume.
 
-There is no admin. On the first visit, each person picks their name and sets a
-password (Argon2id). Sessions are stored in SQLite behind an httpOnly,
-SameSite=Lax cookie. Forgot your password? On the login page, *Sätt nytt
-lösenord* lets you set a new one with no verification (by design, since the two
-users trust each other). It also logs that person out everywhere else.
+## Development
 
-## Tests
+A single Go binary (Go 1.27+) with SQLite (no CGO) and vanilla JS, all embedded.
 
 ```sh
 go test ./...
+go run ./cmd/devfake &   # fake TMDB + MDBList on :8090, no keys needed
+TMDB_API_KEY=dev TMDB_BASE_URL=http://localhost:8090/3 TMDB_IMAGE_URL=http://localhost:8090/t/p \
+MDBLIST_API_KEY=dev MDBLIST_BASE_URL=http://localhost:8090/mdb go run ./cmd/filmkvall
 ```
 
-The tests cover auth, the TMDB/MDBList clients and the cache (with an httptest
-fake), reconciliation (overlaps, identical proposals, proposals already on the
-board, slot draws, reopened slots, bubblare pool dedupe), the swap flow (X goes
-back hidden to a new position with fresh tile ids, Y leaves the pool, the board
-stays at 50), private ratings, and an HTTP-level no-leak test that sweeps every
-endpoint and page through all phases.
-
-## Layout
-
-```
-cmd/filmkvall/        server binary (also: -healthcheck)
-cmd/devfake/          fake TMDB + MDBList for keyless development
-internal/config/      AppName + env config
-internal/db/          SQLite (modernc, no CGO) + embedded migrations
-internal/auth/        user slots, Argon2id, sessions
-internal/tmdb/        TMDB client (sv-SE with en-US fallback)
-internal/mdblist/     MDBList ratings client
-internal/movies/      metadata/ratings cache with refresh timestamps, poster proxy
-internal/game/        lists, lock, reconciliation, board, swap, seen/ratings
-internal/server/      HTTP routes, JSON API, templates
-internal/fakeapi/     fake upstream used by tests and devfake
-web/                  go:embed templates, CSS, vanilla JS, icons, font
-```
-
-## Credits
-
-Movie data and images come from [TMDB](https://www.themoviedb.org/). This
-product uses the TMDB API but is not endorsed or certified by TMDB. Streaming
-availability comes from JustWatch via TMDB. Ratings come via
-[MDBList](https://mdblist.com/). Display font: Big Shoulders (SIL Open Font
-License, see `web/static/fonts/OFL.txt`).
+The film behind each tile never reaches the browser until it's scratched. A
+no-leak test covers every endpoint in every phase.

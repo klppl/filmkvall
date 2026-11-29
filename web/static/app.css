@@ -89,7 +89,7 @@ button { font: inherit; color: inherit; }
 .footer a { color: var(--cream-2); }
 
 /* ---------- type ---------- */
-.eyebrow { margin: 0 0 6px; font: 700 12px/1.2 var(--text); letter-spacing: .2em; text-transform: uppercase; color: var(--foil); }
+.eyebrow { margin: 0 0 16px; font: 700 12px/1.2 var(--text); letter-spacing: .2em; text-transform: uppercase; color: var(--foil); }
 .h1 { margin: 0; font: 800 clamp(44px, 13vw, 88px)/.86 var(--display); letter-spacing: -.005em; text-transform: uppercase; font-variation-settings: "opsz" 72; }
 .h2 { margin: 0 0 12px; font: 750 clamp(26px, 6vw, 34px)/.95 var(--display); text-transform: uppercase; letter-spacing: .02em; }
 .h3 { margin: 0; font: 700 20px/1.05 var(--display); text-transform: uppercase; letter-spacing: .03em; }

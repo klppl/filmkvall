@@ -126,7 +126,7 @@
           if (d.outcome === "same") label = h("span.chip.chip-foil", "Samma film!");
           else if (d.outcome === "auto") label = h("span.chip", "Den andra fanns redan i potten");
           else if (d.outcome === "reopen") label = h("span.chip.chip-ember", "Båda fanns redan – ny omgång");
-          else label = h("span.chip", d.won_by === "me" ? "Din vann lotten" : "Lotten föll på " + (r.other_name || "den andra"));
+          else label = h("span.chip", d.won_by === "me" ? "Lotten föll på dig" : "Lotten föll på " + (r.other_name || "den andra"));
           const el = h("div.draw" + (animate ? ".is-new" : ""),
             { style: animate && !reducedMotion() ? "animation-delay:" + i * 0.18 + "s" : null },
             side(d.mine, "Du", d.won_by === "me" || d.won_by === "both", false),
