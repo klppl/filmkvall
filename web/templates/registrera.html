@@ -1,0 +1,37 @@
+{{define "content"}}
+<section class="auth">
+  <a class="back" href="/login{{with .Form}}{{if .Invite}}?next=/inbjudan/{{.Invite}}{{end}}{{end}}">← Logga in</a>
+  <p class="eyebrow">{{.App}}</p>
+  <h1 class="auth-title">Skapa konto</h1>
+  {{if .Closed}}
+  <p class="lede">Nya konton skapas av administratören. Hör av dig till den som driver den här Filmkvällen.</p>
+  {{else}}
+  {{with .Form.Board}}<p class="lede">Du går med i brädet <strong>{{.BoardName}}</strong> med {{.Inviter}} när kontot är skapat.</p>
+  {{else}}{{if .NeedCode}}<p class="lede">Du behöver en registreringskod från administratören.</p>{{end}}{{end}}
+
+  {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+
+  <form method="post" action="/registrera" class="form">
+    {{if .Form.Invite}}<input type="hidden" name="invite" value="{{.Form.Invite}}">{{end}}
+    {{if .NeedCode}}
+    <label class="field">
+      <span>Registreringskod</span>
+      <input type="text" name="code" value="{{.Form.Code}}" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX">
+    </label>
+    {{end}}
+    <label class="field">
+      <span>Användarnamn</span>
+      <input type="text" name="username" value="{{.Form.Username}}" required minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,31}" autocomplete="username" autocapitalize="none" spellcheck="false">
+    </label>
+    <p class="hint">3–32 tecken: a–z, 0–9, punkt, understreck eller bindestreck. Du loggar in med det; bara de du delar bräde med ser det.</p>
+    <label class="field">
+      <span>Visningsnamn</span>
+      <input type="text" name="name" value="{{.Form.Name}}" required maxlength="{{.MaxName}}" autocomplete="nickname">
+    </label>
+    <p class="hint">Det namn din motspelare ser. Kan ändras senare.</p>
+    {{template "method-signup" .}}
+    <button type="submit" class="btn">Skapa konto</button>
+  </form>
+  {{end}}
+</section>
+{{end}}

@@ -41,7 +41,7 @@ func TestBoardsPageAndRedirects(t *testing.T) {
 		t.Fatalf("empty name: %d", r.StatusCode)
 	}
 
-	id1 := createBoard(t, a, ts.URL, "Vårt bräde")
+	id1 := createBoard(t, a, ts.URL, "Vårt bräde", b)
 	if got := location(t, a, ts.URL+"/"); got != fmt.Sprintf("/b/%d/samla", id1) {
 		t.Fatalf("home -> %s", got)
 	}
@@ -64,7 +64,7 @@ func TestBoardsPageAndRedirects(t *testing.T) {
 	}
 
 	// A newer board becomes current; the list shows both, newest first.
-	id2 := createBoard(t, b, ts.URL, "Med <vänner>")
+	id2 := createBoard(t, b, ts.URL, "Med <vänner>", a)
 	if got := location(t, a, ts.URL+"/samla"); got != fmt.Sprintf("/b/%d/samla", id2) {
 		t.Fatalf("old /samla -> %s, want newest board", got)
 	}
@@ -79,13 +79,10 @@ func TestBoardsPageAndRedirects(t *testing.T) {
 }
 
 func TestBoardMembership404(t *testing.T) {
-	ts, srv := newTestApp(t)
+	ts := newTestServer(t)
 	a := login(t, ts, "1")
 	b := login(t, ts, "2")
-	id := createBoard(t, a, ts.URL, "Bara A")
-	if _, err := srv.DB.Exec(`DELETE FROM board_members WHERE board_id = ? AND user_id = (SELECT id FROM users WHERE slot = 2)`, id); err != nil {
-		t.Fatal(err)
-	}
+	id := createBoard(t, a, ts.URL, "Bara A") // B is never invited
 	// A non-member gets exactly what an unknown board gives.
 	for _, p := range append(boardPaths(id), "/api/b/%d/board/tiles/abc") {
 		p = strings.ReplaceAll(p, "%d", fmt.Sprint(id))
@@ -128,7 +125,7 @@ func TestBoardStatusOnBradenPage(t *testing.T) {
 	ts := newTestServer(t)
 	a := login(t, ts, "1")
 	b := login(t, ts, "2")
-	id := createBoard(t, a, ts.URL, "Snabbt")
+	id := createBoard(t, a, ts.URL, "Snabbt", b)
 	api := fmt.Sprintf("%s/api/b/%d", ts.URL, id)
 	addAll(t, a, api, ids(1001, 1025))
 	addAll(t, b, api, ids(1026, 1050))

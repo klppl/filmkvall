@@ -29,6 +29,15 @@ func main() {
 		}
 		os.Exit(0)
 	}
+	if err := cfg.Validate(); err != nil {
+		log.Fatalf("config: %v", err)
+	}
+	for _, k := range config.Deprecated() {
+		log.Printf("note: %s is no longer used and is ignored; accounts are created at /registrera or in /admin", k)
+	}
+	if cfg.PublicURL == "" {
+		log.Printf("warning: PUBLIC_URL is not set; invite links and QR codes use the host of each request")
+	}
 	if cfg.TMDBAPIKey == "" {
 		log.Printf("warning: TMDB_API_KEY is not set; search will not work")
 	}
@@ -48,9 +57,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("server: %v", err)
 	}
-	if err := srv.Auth.EnsureUsers(context.Background(), cfg.User1Name, cfg.User2Name); err != nil {
-		log.Fatalf("users: %v", err)
+	if n, err := srv.Auth.CountUsers(context.Background()); err == nil && n == 0 &&
+		cfg.Signup != config.SignupOpen && (cfg.AdminUsername == "" || cfg.AdminPassword == "") {
+		log.Printf("warning: no accounts yet, SIGNUP=%s and no admin login: nobody can sign up. Set ADMIN_USERNAME/ADMIN_PASSWORD or SIGNUP=open", cfg.Signup)
 	}
+	log.Printf("login: AUTH_MODE=%s, SIGNUP=%s", cfg.AuthMode, cfg.Signup)
 
 	httpSrv := &http.Server{
 		Addr:              ":" + cfg.Port,

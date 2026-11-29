@@ -149,34 +149,35 @@ func (s *Service) State(ctx context.Context, board int64) (State, error) {
 	return getState(ctx, s.DB, board)
 }
 
-// userSlot returns the slot (1 or 2) of a user id.
-func userSlot(ctx context.Context, q queryer, uid int64) (int, error) {
-	var slot int
-	err := q.QueryRowContext(ctx, `SELECT slot FROM users WHERE id = ?`, uid).Scan(&slot)
+// memberPosition returns a member's position on a board: 1 for the creator,
+// 2 for the partner who accepted the invite.
+func memberPosition(ctx context.Context, q queryer, board, uid int64) (int, error) {
+	var pos int
+	err := q.QueryRowContext(ctx, `SELECT position FROM board_members WHERE board_id = ? AND user_id = ?`, board, uid).Scan(&pos)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrNotFound
 	}
-	return slot, err
+	return pos, err
 }
 
-// userIDs returns a board's member ids by user slot: [0] = slot 1, [1] = slot 2.
-// Reconciliation is two-person; the pot's chosen_by mask is slot based.
+// userIDs returns a board's member ids by position: [0] = position 1 (the
+// creator), [1] = position 2 (0 until a partner joins). Reconciliation is
+// two-person; the pot's chosen_by mask is position based (bit 1 = position 1).
 func userIDs(ctx context.Context, q queryer, board int64) ([2]int64, error) {
 	var ids [2]int64
-	rows, err := q.QueryContext(ctx, `SELECT u.id, u.slot FROM board_members m JOIN users u ON u.id = m.user_id
-		WHERE m.board_id = ? ORDER BY u.slot`, board)
+	rows, err := q.QueryContext(ctx, `SELECT user_id, position FROM board_members WHERE board_id = ? ORDER BY position`, board)
 	if err != nil {
 		return ids, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id int64
-		var slot int
-		if err := rows.Scan(&id, &slot); err != nil {
+		var pos int
+		if err := rows.Scan(&id, &pos); err != nil {
 			return ids, err
 		}
-		if slot == 1 || slot == 2 {
-			ids[slot-1] = id
+		if pos == 1 || pos == 2 {
+			ids[pos-1] = id
 		}
 	}
 	return ids, rows.Err()
@@ -205,22 +206,27 @@ func exists(ctx context.Context, q queryer, query string, args ...any) (bool, er
 	return n == 1, err
 }
 
-// Setting returns a boolean app setting.
-func (s *Service) Setting(ctx context.Context, key string, def bool) bool {
+// Setting returns a user's boolean setting. Settings used to be global (two
+// users), so an old global value is the fallback before def.
+func (s *Service) Setting(ctx context.Context, uid int64, key string, def bool) bool {
 	var v string
-	if err := s.DB.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&v); err != nil {
+	err := s.DB.QueryRowContext(ctx, `SELECT value FROM settings WHERE key IN (?, ?)
+		ORDER BY key = ? DESC LIMIT 1`, userKey(uid, key), key, userKey(uid, key)).Scan(&v)
+	if err != nil {
 		return def
 	}
 	return v == "1"
 }
 
-// SetSetting stores a boolean app setting.
-func (s *Service) SetSetting(ctx context.Context, key string, on bool) error {
+// SetSetting stores a user's boolean setting.
+func (s *Service) SetSetting(ctx context.Context, uid int64, key string, on bool) error {
 	v := "0"
 	if on {
 		v = "1"
 	}
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO settings(key, value) VALUES (?, ?)
-		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, v)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, userKey(uid, key), v)
 	return err
 }
+
+func userKey(uid int64, key string) string { return fmt.Sprintf("%s:%d", key, uid) }

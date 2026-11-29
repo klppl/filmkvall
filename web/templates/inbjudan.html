@@ -1,0 +1,33 @@
+{{define "content"}}
+<section class="auth invite-page">
+  <p class="eyebrow">{{.App}} · Inbjudan</p>
+  {{with .Invite}}
+  <h1 class="auth-title">{{.BoardName}}</h1>
+  <p class="lede"><strong>{{.Inviter}}</strong> vill att ni gör ett skrapbräde tillsammans. Ni gör varsin hemlig topplista, appen slår ihop dem och på filmkvällen skrapar ni fram filmen.</p>
+  <p class="rules-line">{{.Rules}}</p>
+  {{if $.Error}}<p class="alert" role="alert">{{$.Error}}</p>{{end}}
+  {{if $.User}}
+    {{if $.Own}}
+    <p class="note invite-own">Det här är din egen inbjudan. Skicka länken till den du vill spela med.</p>
+    <p class="auth-alt"><a href="/brader">Till dina bräden</a></p>
+    {{else}}
+    <form method="post" action="/inbjudan/{{$.Token}}" class="form">
+      <button type="submit" class="btn">Acceptera inbjudan</button>
+    </form>
+    <p class="auth-alt">Inloggad som {{$.User.Name}}. <a href="/">Avböj</a></p>
+    {{end}}
+  {{else}}
+  <div class="form">
+    <a class="btn" href="{{$.LoginURL}}">Logga in och acceptera</a>
+    {{if $.SignupURL}}<a class="btn-ghost" href="{{$.SignupURL}}">Skapa konto och gå med</a>{{end}}
+  </div>
+  <p class="auth-alt">Inte intresserad? Stäng bara sidan.</p>
+  {{end}}
+  {{else}}
+  <h1 class="auth-title">Inbjudan gäller inte längre</h1>
+  {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{else}}
+  <p class="lede">Länken kan redan vara använd eller återkallad. Be den som bjöd in dig om en ny.</p>{{end}}
+  <p class="auth-alt"><a href="/">Till {{.App}}</a></p>
+  {{end}}
+</section>
+{{end}}

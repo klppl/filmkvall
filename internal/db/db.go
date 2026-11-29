@@ -2,6 +2,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"fmt"
@@ -76,21 +77,65 @@ func MigrateTo(d *sql.DB, max int) error {
 		if err != nil {
 			return err
 		}
-		tx, err := d.Begin()
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(string(body)); err != nil {
-			tx.Rollback()
+		if err := apply(d, v, string(body)); err != nil {
 			return fmt.Errorf("migration %s: %w", base, err)
-		}
-		if _, err := tx.Exec(`INSERT INTO schema_migrations(version) VALUES (?)`, v); err != nil {
-			tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return err
 		}
 	}
 	return nil
+}
+
+// fkOff marks a migration that rebuilds a table other tables reference.
+// SQLite's documented procedure for that needs foreign keys off (otherwise
+// DROP TABLE cascades), so the runner switches them off around the
+// transaction and runs PRAGMA foreign_key_check before committing.
+const fkOff = "-- migrate:foreign_keys=off"
+
+// goSteps run inside a migration's transaction right after its SQL, for data
+// fixes that are awkward in SQL (e.g. turning display names into usernames).
+var goSteps = map[int]func(*sql.Tx) error{}
+
+func apply(d *sql.DB, v int, body string) error {
+	ctx := context.Background()
+	// One dedicated connection: PRAGMA foreign_keys is per connection and is
+	// a no-op inside a transaction.
+	conn, err := d.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	off := strings.HasPrefix(body, fkOff)
+	if off {
+		if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+			return err
+		}
+		defer conn.ExecContext(ctx, `PRAGMA foreign_keys = ON`)
+	}
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(body); err != nil {
+		return err
+	}
+	if step := goSteps[v]; step != nil {
+		if err := step(tx); err != nil {
+			return err
+		}
+	}
+	if off {
+		rows, err := tx.Query(`PRAGMA foreign_key_check`)
+		if err != nil {
+			return err
+		}
+		bad := rows.Next()
+		rows.Close()
+		if bad {
+			return fmt.Errorf("foreign key check failed")
+		}
+	}
+	if _, err := tx.Exec(`INSERT INTO schema_migrations(version) VALUES (?)`, v); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

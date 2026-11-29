@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -125,14 +126,33 @@ func addAll(t *testing.T, c *http.Client, api string, films []int64) {
 }
 
 // createBoard creates a board through the /brader form and returns its id.
-func createBoard(t *testing.T, c *http.Client, base, name string) int64 {
+// With a partner, the partner accepts the board's invite.
+func createBoard(t *testing.T, c *http.Client, base, name string, partner ...*http.Client) int64 {
 	t.Helper()
-	r := post(t, c, base+"/brader", url.Values{"name": {name}})
-	var id int64
-	if _, err := fmt.Sscanf(r.Header.Get("Location"), "/b/%d/samla", &id); r.StatusCode != http.StatusSeeOther || err != nil {
-		t.Fatalf("create board: %d %q", r.StatusCode, r.Header.Get("Location"))
+	return createRulesBoard(t, c, base, url.Values{"name": {name}}, partner...)
+}
+
+var inviteRe = regexp.MustCompile(`/inbjudan/([A-Za-z0-9_-]{43})`)
+
+// inviteToken reads the invite link from the creator's samla page.
+func inviteToken(t *testing.T, c *http.Client, base string, board int64) string {
+	t.Helper()
+	_, body := get(t, c, fmt.Sprintf("%s/b/%d/samla", base, board))
+	m := inviteRe.FindStringSubmatch(body)
+	if m == nil {
+		t.Fatalf("no invite link on board %d", board)
 	}
-	return id
+	return m[1]
+}
+
+// join makes c accept the invite of board (created by creator).
+func join(t *testing.T, creator, c *http.Client, base string, board int64) {
+	t.Helper()
+	tok := inviteToken(t, creator, base, board)
+	r := post(t, c, base+"/inbjudan/"+tok, nil)
+	if want := fmt.Sprintf("/b/%d/samla", board); r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != want {
+		t.Fatalf("accept invite: %d %s", r.StatusCode, r.Header.Get("Location"))
+	}
 }
 
 func TestAPINeverLeaksOtherListOrHiddenTiles(t *testing.T) {
@@ -143,8 +163,8 @@ func TestAPINeverLeaksOtherListOrHiddenTiles(t *testing.T) {
 
 	// Two boards: board 1 runs the whole cycle, board 2 trails one phase
 	// behind so every sweep sees boards in different phases.
-	id1 := createBoard(t, a, base, "Vårt bräde")
-	id2 := createBoard(t, b, base, "Med vänner")
+	id1 := createBoard(t, a, base, "Vårt bräde", b)
+	id2 := createBoard(t, b, base, "Med vänner", a)
 	boards := []int64{id1, id2}
 	b1 := fmt.Sprintf("%s/api/b/%d", base, id1)
 	b2 := fmt.Sprintf("%s/api/b/%d", base, id2)
@@ -338,7 +358,7 @@ func TestAPINeverLeaksOtherListOrHiddenTiles(t *testing.T) {
 func TestAdminOnlyRanksFinishedBoards(t *testing.T) {
 	ts, s := newAdminTestApp(t, config.Config{AdminUsername: testAdminUser, AdminPassword: testAdminPass})
 	player := login(t, ts, "1")
-	u, err := s.Auth.UserBySlot(t.Context(), 1)
+	u, err := s.Auth.UserByUsername(t.Context(), "alex")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +431,7 @@ func TestAdminOnlyRanksFinishedBoards(t *testing.T) {
 		VALUES (?, 1, 0, 76541002, 76541007, 76541007, 'draw')`, reconcile)
 	run(`INSERT INTO tonight(board_id, tmdb_id, source) VALUES (?, 76541008, 'bubblare')`, inPlay)
 	run(`INSERT INTO swaps(board_id, rejected, chosen) VALUES (?, 76541009, 76541005)`, inPlay)
-	run(`INSERT INTO seen(tmdb_id) VALUES (?)`, shared)
+	run(`INSERT INTO seen(user_id, tmdb_id) VALUES (?, ?)`, u.ID, shared)
 	run(`INSERT INTO film_ratings(user_id, tmdb_id, score) VALUES (?, ?, 9)`, u.ID, shared)
 
 	// Use a browser with both cookies. The admin pages must remain independent
@@ -440,7 +460,7 @@ func TestAdminOnlyRanksFinishedBoards(t *testing.T) {
 			continue
 		}
 		for _, want := range []string{
-			`<dt>Användare</dt><dd>2</dd>`, `<dt>Bräden</dt><dd>4</dd>`,
+			`<dt>Konton</dt><dd>1</dd>`, `<dt>Bräden</dt><dd>4</dd>`,
 			`<dt>Samlar</dt><dd>1</dd>`, `<dt>Lottning</dt><dd>1</dd>`,
 			`<dt>Pågår</dt><dd>1</dd>`, `<dt>Klart</dt><dd>1</dd>`,
 			`<dt>Filmer i listor</dt><dd>3</dd>`, `<dt>Unika filmer i listor</dt><dd>2</dd>`,
@@ -450,8 +470,8 @@ func TestAdminOnlyRanksFinishedBoards(t *testing.T) {
 			`Thriller <strong>3</strong>`, `Skräck <strong>1</strong>`,
 			"10 filmer · Skräck, Thriller · minst 2 Skräck", "1 av 10 skrapade", "10 av 10 skrapade",
 			"Topplistor räknas bara från klara bräden, så att inget spoilas.",
-			`<dt>Medlemmar</dt><dd>Alexander, Malin</dd>`,
-			`<dt>Medlem i antal bräden</dt><dd>4</dd>`, `<dt>Lösenord valt</dt><dd>Ja</dd>`, `<dt>Lösenord valt</dt><dd>Nej</dd>`,
+			`<dt>Medlemmar</dt><dd>Alexander</dd>`, `<h3 class="h3">alex</h3>`, `<dt>Visningsnamn</dt><dd>Alexander</dd>`,
+			`<dt>Medlem i antal bräden</dt><dd>4</dd>`, `<span class="chip">Lösenord satt</span>`,
 			`<dt>Trygg &amp; skrapad</dt><dd>1</dd>`, `<dt>Trygg bubblare</dt><dd>1</dd>`,
 		} {
 			if !strings.Contains(body, want) {
@@ -474,5 +494,147 @@ func TestAdminOnlyRanksFinishedBoards(t *testing.T) {
 				t.Fatal("dashboard included a credential, token, or player navigation")
 			}
 		}
+	}
+}
+
+// Accounts that share no board never see each other: not names, usernames,
+// boards, seen films or ratings.
+func TestStrangersSeeNothingOfEachOther(t *testing.T) {
+	ts, srv := newTestApp(t)
+	base := ts.URL
+	a := login(t, ts, "1")
+	b := login(t, ts, "2")
+	carol := login(t, ts, "carol")
+	dave := login(t, ts, "dave")
+	ab := createBoard(t, a, base, "Alex och Malin", b)
+	cd := createBoard(t, carol, base, "Carols hemliga bräde", dave)
+	// Both boards played through quickly (no overlap), A reveals and marks seen.
+	for _, g := range []struct {
+		board        int64
+		x, y         *http.Client
+		from1, from2 int64
+	}{{ab, a, b, 1001, 1026}, {cd, carol, dave, 1051, 1076}} {
+		api := fmt.Sprintf("%s/api/b/%d", base, g.board)
+		addAll(t, g.x, api, ids(g.from1, g.from1+24))
+		addAll(t, g.y, api, ids(g.from2, g.from2+24))
+		doJSON(t, g.x, "POST", api+"/list/lock", nil)
+		doJSON(t, g.y, "POST", api+"/list/lock", nil)
+		_, rnd := doJSON(t, g.x, "POST", api+"/board/random", nil)
+		var tile string
+		fmt.Sscanf(rnd, `{"tile_id":"%18s"}`, &tile)
+		_, rev := doJSON(t, g.x, "POST", api+"/board/tiles/"+tile+"/reveal", nil)
+		var film int64
+		fmt.Sscanf(rev[strings.Index(rev, `"tmdb_id":`):], `"tmdb_id":%d`, &film)
+		if code, body := doJSON(t, g.x, "POST", base+"/api/seen", map[string]any{"tmdb_id": film}); code != 200 {
+			t.Fatalf("seen: %d %s", code, body)
+		}
+		doJSON(t, g.x, "PUT", fmt.Sprintf("%s/api/seen/%d/rating", base, film), map[string]any{"score": 7})
+	}
+	_, seenA := doJSON(t, a, "GET", base+"/api/seen", nil)
+	_, seenB := doJSON(t, b, "GET", base+"/api/seen", nil)
+	if strings.Count(seenA, `"tmdb_id"`) != 1 || strings.Count(seenB, `"tmdb_id"`) != 1 ||
+		!strings.Contains(seenB, `"other_name":"Alexander"`) || !strings.Contains(seenA, `"other_name":"Malin"`) {
+		t.Fatalf("partners share the seen list: %s / %s", seenA, seenB)
+	}
+	pages := []string{"/brader", "/sedda", "/installningar", "/api/boards", "/api/seen", "/api/history", "/api/me"}
+	check := func(c *http.Client, boards []int64, forbidden ...string) {
+		t.Helper()
+		var all []string
+		for _, p := range pages {
+			all = append(all, base+p)
+		}
+		for _, id := range boards {
+			for _, p := range boardPaths(id) {
+				all = append(all, base+strings.ReplaceAll(p, "%d", fmt.Sprint(id)))
+			}
+		}
+		for _, u := range all {
+			_, body := get(t, c, u)
+			for _, f := range forbidden {
+				if strings.Contains(body, f) {
+					t.Errorf("%s leaks %q", u, f)
+				}
+			}
+		}
+	}
+	check(a, []int64{ab}, "Carol", "carol", "Dave", "dave", "Carols hemliga")
+	check(b, []int64{ab}, "Carol", "carol", "Dave", "dave", "Carols hemliga")
+	check(carol, []int64{cd}, "Alexander", "alex", "Malin", "malin", "Alex och Malin")
+	// The other pair's seen film and rating are not in Carol's list.
+	_, seenC := doJSON(t, carol, "GET", base+"/api/seen", nil)
+	if strings.Count(seenC, `"tmdb_id"`) != 1 {
+		t.Fatalf("carol sees only her circle's seen films: %s", seenC)
+	}
+	// Carol cannot rate A's film or reach A's board.
+	var aFilm int64
+	srv.DB.QueryRow(`SELECT tmdb_id FROM seen WHERE user_id = (SELECT id FROM users WHERE username = 'alex')`).Scan(&aFilm)
+	if code, _ := doJSON(t, carol, "PUT", fmt.Sprintf("%s/api/seen/%d/rating", base, aFilm), map[string]any{"score": 1}); code == 200 {
+		t.Fatal("carol rated a film outside her circle")
+	}
+	if r, _ := get(t, carol, fmt.Sprintf("%s/b/%d/samla", base, ab)); r.StatusCode != 404 {
+		t.Fatal("carol reached A's board")
+	}
+	// show_chosen_by is per user: Carol turning it off does not affect A.
+	doJSON(t, carol, "PUT", base+"/api/settings", map[string]any{"show_chosen_by": false})
+	if _, body := doJSON(t, a, "GET", fmt.Sprintf("%s/api/b/%d/board", base, ab), nil); !strings.Contains(body, `"show_chosen_by":true`) {
+		t.Fatal("another user's setting changed A's board")
+	}
+}
+
+// The invite page shows the board name, the inviter's display name and the
+// rules, and nothing else: no username, lists, films, partner or board id.
+// Tokens never reach anyone but the creator.
+func TestInvitePageAndTokensLeakNothing(t *testing.T) {
+	ts, srv := newTestApp(t)
+	base := ts.URL
+	a := login(t, ts, "1")
+	b := login(t, ts, "2")
+	carol := login(t, ts, "carol")
+	id := createRulesBoard(t, a, base, url.Values{"name": {"Skräckkväll"}, "size": {"20"}})
+	api := fmt.Sprintf("%s/api/b/%d", base, id)
+	addAll(t, a, api, ids(1001, 1010))
+	tok := inviteToken(t, a, base, id)
+	secret := newLeakChecker(t, srv, ids(1001, 1010))
+
+	for _, c := range []*http.Client{client(t), b, carol} {
+		_, page := get(t, c, base+"/inbjudan/"+tok)
+		secret.check("invite page", page)
+		main := page[strings.Index(page, "<main"):strings.Index(page, "</main>")]
+		for _, f := range []string{"alex", fmt.Sprintf("/b/%d", id), "Min lista", "Låst"} {
+			if strings.Contains(main, f) {
+				t.Errorf("invite page leaks %q", f)
+			}
+		}
+		for _, want := range []string{"Skräckkväll", "Alexander", "20 filmer"} {
+			if !strings.Contains(main, want) {
+				t.Errorf("invite page lacks %q", want)
+			}
+		}
+	}
+	// Before and after accepting, no one but the creator gets the token.
+	sweepNoToken := func(c *http.Client, boards []int64) {
+		t.Helper()
+		var paths []string
+		for _, p := range globalPaths {
+			paths = append(paths, base+p)
+		}
+		for _, bd := range boards {
+			for _, p := range boardPaths(bd) {
+				paths = append(paths, base+p)
+			}
+		}
+		for _, u := range paths {
+			if _, body := get(t, c, u); strings.Contains(body, tok) {
+				t.Errorf("%s: token in a non-creator response", u)
+			}
+		}
+	}
+	sweepNoToken(b, nil)
+	sweepNoToken(carol, nil)
+	join(t, a, b, base, id)
+	sweepNoToken(b, []int64{id})
+	sweepNoToken(a, []int64{id}) // used up: not even the creator sees it now
+	if r, body := get(t, carol, base+"/inbjudan/"+tok); r.StatusCode != 404 || strings.Contains(body, "Skräckkväll") || strings.Contains(body, "Alexander") {
+		t.Fatal("a used invite reveals nothing")
 	}
 }

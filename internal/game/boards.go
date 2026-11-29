@@ -38,14 +38,41 @@ type Rules struct {
 }
 
 // Board is one scratch board with its own lists, reconciliation and tiles.
+// Position and Partner are from the point of view of the member it was
+// loaded for (BoardFor, Boards); they are zero for the admin.
 type Board struct {
 	ID        int64
 	Name      string
 	CreatedBy int64
 	CreatedAt string
 	State
-	Genres []int
-	Quotas []Quota
+	Genres   []int
+	Quotas   []Quota
+	Members  int     // 1 until the invite is accepted, then 2
+	Position int     // the caller's position: 1 = creator, 2 = partner
+	Partner  *Member // the other member, once joined
+}
+
+// Member is a board partner as shown to the other member.
+type Member struct {
+	UserID   int64
+	Username string
+	Name     string
+	Position int
+}
+
+// Waiting reports whether the board still needs its second member.
+func (b Board) Waiting() bool { return b.Members < 2 }
+
+// IsCreator reports whether the caller created the board (position 1).
+func (b Board) IsCreator() bool { return b.Position == 1 }
+
+// PartnerName is the other member's display name, or "".
+func (b Board) PartnerName() string {
+	if b.Partner == nil {
+		return ""
+	}
+	return b.Partner.Name
 }
 
 // RulesText describes the board's rules in one short Swedish line, e.g.
@@ -86,6 +113,8 @@ func (b BoardSummary) Done() bool {
 // Status is the Swedish status line for the board card.
 func (b BoardSummary) Status() string {
 	switch {
+	case b.Phase == PhaseCollect && b.Waiting():
+		return "Väntar på motspelare"
 	case b.Phase == PhaseCollect:
 		return "Samlar"
 	case b.Phase == PhaseReconcile:
@@ -259,7 +288,45 @@ func (s *Service) BoardFor(ctx context.Context, board, uid int64) (Board, error)
 	if err != nil {
 		return b, err
 	}
+	if err := loadMembers(ctx, s.DB, &b, uid); err != nil {
+		return b, err
+	}
 	return b, loadRules(ctx, s.DB, &b)
+}
+
+// loadMembers fills in the member count, uid's position and the partner.
+func loadMembers(ctx context.Context, q queryer, b *Board, uid int64) error {
+	ms, err := members(ctx, q, b.ID)
+	if err != nil {
+		return err
+	}
+	b.Members = len(ms)
+	for i := range ms {
+		if ms[i].UserID == uid {
+			b.Position = ms[i].Position
+		} else {
+			b.Partner = &ms[i]
+		}
+	}
+	return nil
+}
+
+func members(ctx context.Context, q queryer, board int64) ([]Member, error) {
+	rows, err := q.QueryContext(ctx, `SELECT u.id, u.username, u.name, m.position FROM board_members m
+		JOIN users u ON u.id = m.user_id WHERE m.board_id = ? ORDER BY m.position`, board)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Member
+	for rows.Next() {
+		var m Member
+		if err := rows.Scan(&m.UserID, &m.Username, &m.Name, &m.Position); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
 }
 
 // Boards lists the boards uid is a member of, newest first.
@@ -289,6 +356,9 @@ func (s *Service) Boards(ctx context.Context, uid int64) ([]BoardSummary, error)
 		if err := loadRules(ctx, s.DB, &out[i].Board); err != nil {
 			return nil, err
 		}
+		if err := loadMembers(ctx, s.DB, &out[i].Board, uid); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
@@ -309,8 +379,8 @@ func (s *Service) CurrentBoard(ctx context.Context, uid int64) (Board, bool, err
 }
 
 // CreateBoard starts a new board in the collect phase with rules that are
-// fixed from then on. For now every user is a member (two fixed slots); with
-// more users this becomes a choice.
+// fixed from then on. The creator is its only member (position 1) until
+// someone accepts the board's invite, which is created here too.
 func (s *Service) CreateBoard(ctx context.Context, uid int64, name string, rules Rules) (int64, error) {
 	name = strings.Join(strings.Fields(name), " ")
 	if name == "" || utf8.RuneCountInString(name) > MaxBoardName {
@@ -330,7 +400,10 @@ func (s *Service) CreateBoard(ctx context.Context, uid int64, name string, rules
 		if id, err = res.LastInsertId(); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO board_members(board_id, user_id, joined_at) SELECT ?, id, ? FROM users`, id, s.now()); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO board_members(board_id, user_id, position, joined_at) VALUES (?, ?, 1, ?)`, id, uid, s.now()); err != nil {
+			return err
+		}
+		if _, err := newInvite(ctx, tx, id, uid, s.now()); err != nil {
 			return err
 		}
 		for _, g := range rules.Genres {
@@ -343,7 +416,7 @@ func (s *Service) CreateBoard(ctx context.Context, uid int64, name string, rules
 				return err
 			}
 		}
-		return requireMember(ctx, tx, id, uid)
+		return nil
 	})
 	return id, err
 }

@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"filmkvall/internal/auth"
 	"filmkvall/internal/db"
 	"filmkvall/internal/movies"
 )
 
 // oldDB builds a database at the schema before boards (migrations up to 0006)
-// with both users and 300 cached films, and returns it with the user ids.
+// with the two fixed user slots and 300 cached films, and returns it with
+// the user ids (slot 1, slot 2).
 func oldDB(t *testing.T) (*sql.DB, int64, int64) {
 	t.Helper()
 	d, err := sql.Open("sqlite", "file::memory:?_pragma=foreign_keys(1)")
@@ -27,18 +27,16 @@ func oldDB(t *testing.T) (*sql.DB, int64, int64) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	as := auth.NewStore(d)
-	if err := as.EnsureUsers(ctx, "Alexander", "Malin"); err != nil {
-		t.Fatal(err)
-	}
+	mustExec(t, d, `INSERT INTO users(slot, name) VALUES (1, 'Alexander'), (2, 'Malin')`)
 	for id := int64(1); id <= 300; id++ {
 		if err := movies.UpsertBasic(ctx, d, movies.Movie{TMDBID: id, Title: fmt.Sprintf("Film %d", id)}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	ua, _ := as.UserBySlot(ctx, 1)
-	ub, _ := as.UserBySlot(ctx, 2)
-	return d, ua.ID, ub.ID
+	var a, b int64
+	d.QueryRow(`SELECT id FROM users WHERE slot = 1`).Scan(&a)
+	d.QueryRow(`SELECT id FROM users WHERE slot = 2`).Scan(&b)
+	return d, a, b
 }
 
 func mustExec(t *testing.T, d *sql.DB, q string, args ...any) {
@@ -164,8 +162,8 @@ func TestMigrationBoardPhaseIntoBoard1(t *testing.T) {
 	if v, _ := s.Recon(ctx, 1, b); len(v.Draws) != 1 || v.Draws[0].Winner != 40 {
 		t.Fatalf("draws %+v", v.Draws)
 	}
-	if list, _ := s.Seen(ctx, b); len(list) != 1 {
-		t.Fatal("seen films are global and must survive")
+	if list, _ := s.Seen(ctx, []int64{b, a}); len(list) != 1 {
+		t.Fatal("seen films must survive and be visible to the board partner")
 	}
 	// The board still plays: swap the revealed tonight film for a bubblare.
 	if y, err := s.Swap(ctx, 1, a, "tile02", 202); err != nil || y != 202 {
@@ -178,7 +176,7 @@ func TestMigrationBoardPhaseIntoBoard1(t *testing.T) {
 }
 
 func TestFreshDatabaseHasNoBoards(t *testing.T) {
-	f := newFixture(t) // users are created after migrations, as in main
+	f := newFixture(t) // users are created after migrations
 	if n := f.count(t, `SELECT COUNT(*) FROM boards WHERE id <> ?`, f.bd); n != 0 {
 		t.Fatalf("fresh database should start without boards, got %d", n)
 	}
@@ -191,10 +189,7 @@ func TestCreateBoardName(t *testing.T) {
 			t.Fatalf("name %q: %v", bad, err)
 		}
 	}
-	id, err := f.s.CreateBoard(f.ctx, f.b, "  Med   vänner ", Rules{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	id := f.pair(t, f.b, "  Med   vänner ", Rules{})
 	bd, err := f.s.BoardFor(f.ctx, id, f.a)
 	if err != nil || bd.Name != "Med vänner" || bd.CreatedBy != f.b || bd.Phase != PhaseCollect {
 		t.Fatalf("%+v %v", bd, err)
@@ -203,10 +198,7 @@ func TestCreateBoardName(t *testing.T) {
 
 func TestTwoBoardsProgressIndependently(t *testing.T) {
 	f := setupRecon(t) // board 1 in reconcile
-	b2, err := f.s.CreateBoard(f.ctx, f.b, "Med vänner", Rules{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	b2 := f.pair(t, f.b, "Med vänner", Rules{})
 	// Same films on board 2 are fine; lists and locks are per board.
 	f.fillOn(t, b2, f.a, rng(1, 25)...)
 	if l, _ := f.s.List(f.ctx, b2, f.a); len(l) != 25 {
@@ -257,7 +249,7 @@ func TestTwoBoardsProgressIndependently(t *testing.T) {
 
 func TestCrossBoardIsolation(t *testing.T) {
 	f := boardFixture(t) // board 1 on the board phase
-	b2, _ := f.s.CreateBoard(f.ctx, f.a, "Andra", Rules{})
+	b2 := f.pair(t, f.a, "Andra", Rules{})
 	// Board 2 in reconcile with proposals.
 	f.fillOn(t, b2, f.a, append(rng(201, 225), 290)...)
 	f.fillOn(t, b2, f.b, rng(221, 245)...)
@@ -357,8 +349,7 @@ func TestCrossBoardIsolation(t *testing.T) {
 
 func TestMembershipRequired(t *testing.T) {
 	f := newFixture(t)
-	b2, _ := f.s.CreateBoard(f.ctx, f.a, "Bara A", Rules{})
-	mustExec(t, f.s.DB, `DELETE FROM board_members WHERE board_id = ? AND user_id = ?`, b2, f.b)
+	b2, _ := f.s.CreateBoard(f.ctx, f.a, "Bara A", Rules{}) // B never joins
 
 	if _, err := f.s.BoardFor(f.ctx, b2, f.b); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("non-member BoardFor: %v", err)
@@ -396,8 +387,9 @@ func TestBoardStatus(t *testing.T) {
 		want string
 		done bool
 	}{
-		{BoardSummary{Board: Board{State: State{Phase: PhaseCollect}}}, "Samlar", false},
-		{BoardSummary{Board: Board{State: State{Phase: PhaseCollect}}, Locked: true}, "Samlar", false},
+		{BoardSummary{Board: Board{State: State{Phase: PhaseCollect}, Members: 1}}, "Väntar på motspelare", false},
+		{BoardSummary{Board: Board{State: State{Phase: PhaseCollect}, Members: 2}}, "Samlar", false},
+		{BoardSummary{Board: Board{State: State{Phase: PhaseCollect}, Members: 2}, Locked: true}, "Samlar", false},
 		{BoardSummary{Board: Board{State: State{Phase: PhaseReconcile}}}, "Lottning", false},
 		{BoardSummary{Board: Board{State: State{Phase: PhaseBoard}}, Revealed: 0, Total: 50}, "Pågår · 0 av 50 skrapade", false},
 		{BoardSummary{Board: Board{State: State{Phase: PhaseBoard}}, Revealed: 12, Total: 50}, "Pågår · 12 av 50 skrapade", false},
@@ -410,7 +402,7 @@ func TestBoardStatus(t *testing.T) {
 	}
 
 	f := boardFixture(t)
-	b2, _ := f.s.CreateBoard(f.ctx, f.a, "Ny", Rules{})
+	b2 := f.pair(t, f.a, "Ny", Rules{})
 	f.s.Add(f.ctx, b2, f.b, 1)
 	cur, ok, _ := f.s.CurrentBoard(f.ctx, f.a)
 	if !ok || cur.ID != b2 {

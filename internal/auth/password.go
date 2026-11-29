@@ -65,3 +65,43 @@ func VerifyPassword(pw, encoded string) (bool, error) {
 	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
+
+// MaxPasswordLen bounds the work a single login can cause.
+const MaxPasswordLen = 256
+
+// CheckPasswordRules enforces the length limits on a new password.
+func CheckPasswordRules(pw string) error {
+	switch n := len([]rune(pw)); {
+	case n < MinPasswordLen:
+		return ErrPasswordShort
+	case n > MaxPasswordLen:
+		return ErrPasswordLong
+	}
+	return nil
+}
+
+// tempAlphabet avoids look-alikes (0/o, 1/l/i) so a temporary password can
+// be read out loud or copied by hand.
+const tempAlphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+
+// TempPassword returns a random password like "kq7m-x3vd-9tpa-hw2e"
+// (about 79 bits).
+func TempPassword() (string, error) {
+	return randomGroups(tempAlphabet, 4, 4, "-")
+}
+
+func randomGroups(alphabet string, groups, size int, sep string) (string, error) {
+	b := make([]byte, groups*size)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	for i, v := range b {
+		if i > 0 && i%size == 0 {
+			out.WriteString(sep)
+		}
+		// 256 % 31 != 0 gives a tiny bias, irrelevant at this length.
+		out.WriteByte(alphabet[int(v)%len(alphabet)])
+	}
+	return out.String(), nil
+}

@@ -64,22 +64,22 @@ func (s *Service) startReconciliation(ctx context.Context, tx *sql.Tx, board int
 type Draw struct {
 	Round   int
 	Slot    int
-	TMDB1   int64 // proposal by user slot 1
-	TMDB2   int64 // proposal by user slot 2
+	TMDB1   int64 // proposal by the member at position 1
+	TMDB2   int64 // proposal by the member at position 2
 	Winner  int64 // 0 when reopened
 	Outcome string
 }
 
 // ReconView is what one user may see during/after reconciliation.
 type ReconView struct {
-	State       State
-	Shared      []int64       // films both chose (allowed to be shown)
-	OpenSlots   []int         // slots still to fill this round
-	Mine        map[int]int64 // my proposals for open slots
-	Submitted   bool          // whether I have submitted this round
-	Draws       []Draw        // all completed draws (public)
-	Candidates  []int64       // my own bubblare candidates (list beyond size/2)
-	MySlotIndex int           // 1 or 2, to label draws
+	State      State
+	Shared     []int64       // films both chose (allowed to be shown)
+	OpenSlots  []int         // slots still to fill this round
+	Mine       map[int]int64 // my proposals for open slots
+	Submitted  bool          // whether I have submitted this round
+	Draws      []Draw        // all completed draws (public)
+	Candidates []int64       // my own bubblare candidates (list beyond size/2)
+	MyPosition int           // 1 or 2, to label draws
 }
 
 // Recon returns the reconciliation view of a board for uid. Nothing about the
@@ -97,7 +97,7 @@ func (s *Service) Recon(ctx context.Context, board, uid int64) (ReconView, error
 	if st.Phase == PhaseCollect {
 		return v, ErrWrongPhase
 	}
-	if v.MySlotIndex, err = userSlot(ctx, s.DB, uid); err != nil {
+	if v.MyPosition, err = memberPosition(ctx, s.DB, board, uid); err != nil {
 		return v, err
 	}
 	if v.Shared, err = int64s(ctx, s.DB, `SELECT tmdb_id FROM pot WHERE board_id = ? AND chosen_by = 3 AND source = 'main' ORDER BY rowid`, board); err != nil {
@@ -407,7 +407,7 @@ func (s *Service) finishReconciliation(ctx context.Context, tx *sql.Tx, board in
 	return err
 }
 
-// ChosenBy returns the pot attribution mask (1, 2, 3) on a board, or 0 if the
+// ChosenBy returns the pot attribution mask (1, 2, 3 by member position) on a board, or 0 if the
 // film is not in that board's pot.
 func ChosenBy(ctx context.Context, q queryer, board, tmdbID int64) int {
 	var m int

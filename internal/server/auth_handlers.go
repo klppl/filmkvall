@@ -1,16 +1,17 @@
 package server
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
-	"strconv"
+	"net/url"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"filmkvall/internal/auth"
+	"filmkvall/internal/config"
 	"filmkvall/internal/game"
 )
 
@@ -23,115 +24,75 @@ func (s *Server) handleAbout(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "om", data)
 }
 
-func (s *Server) handlePick(w http.ResponseWriter, r *http.Request) {
-	if _, ok := UserFrom(r.Context()); ok {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
+// safeNext keeps a post-login redirect on this site: a local absolute path,
+// never "//host" or a URL with a scheme.
+func safeNext(next string) string {
+	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
+		return "/"
 	}
-	users, err := s.Auth.Users(r.Context())
-	if err != nil {
-		serverError(w, err)
-		return
+	u, err := url.Parse(next)
+	if err != nil || u.Scheme != "" || u.Host != "" {
+		return "/"
 	}
-	s.render(w, http.StatusOK, "pick", map[string]any{"Users": users, "BodyClass": "is-auth"})
+	return next
 }
 
-func (s *Server) slotUser(r *http.Request) (auth.User, error) {
-	slot, err := strconv.Atoi(r.PathValue("slot"))
-	if err != nil {
-		return auth.User{}, auth.ErrNotFound
-	}
-	return s.Auth.UserBySlot(r.Context(), slot)
-}
+// signupOpen reports whether /registrera accepts anyone without a code.
+func (s *Server) signupOpen() bool { return s.Cfg.Signup == config.SignupOpen }
 
-func modeFor(u auth.User, reset bool) string {
-	switch {
-	case !u.HasPassword:
-		return "setup"
-	case reset:
-		return "reset"
-	default:
-		return "login"
-	}
-}
+// signupPossible reports whether /registrera can be used at all (with a code
+// or a board invite in invite mode).
+func (s *Server) signupPossible() bool { return s.Cfg.Signup != config.SignupClosed }
 
-func (s *Server) renderLogin(w http.ResponseWriter, status int, u auth.User, mode, msg string) {
+// renderLogin renders /login. form carries the refilled fields.
+func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int, msg string, form map[string]any) {
+	next := r.FormValue("next")
+	signup := ""
+	if s.signupPossible() {
+		signup = "/registrera"
+		if tok, ok := strings.CutPrefix(safeNext(next), "/inbjudan/"); ok {
+			signup += "?inbjudan=" + url.QueryEscape(tok)
+		}
+	}
 	s.render(w, status, "login", map[string]any{
-		"Target": u, "Mode": mode, "Error": msg, "MinLen": auth.MinPasswordLen, "BodyClass": "is-auth",
+		"Title": "Logga in", "BodyClass": "is-auth", "Error": msg, "Form": form,
+		"Next": safeNext(next), "SignupURL": signup, "Method": s.method.Name(),
 	})
 }
 
 func (s *Server) handleLoginForm(w http.ResponseWriter, r *http.Request) {
-	u, err := s.slotUser(r)
-	if err != nil {
-		http.NotFound(w, r)
+	if _, ok := UserFrom(r.Context()); ok {
+		http.Redirect(w, r, safeNext(r.FormValue("next")), http.StatusSeeOther)
 		return
 	}
-	s.renderLogin(w, http.StatusOK, u, modeFor(u, r.URL.Query().Get("reset") == "1"), "")
+	s.renderLogin(w, r, http.StatusOK, "", map[string]any{})
 }
 
 func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
-	u, err := s.slotUser(r)
-	if err != nil {
-		http.NotFound(w, r)
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ogiltigt formulär.", http.StatusBadRequest)
 		return
 	}
-	pw := r.PostFormValue("password")
-	action := r.PostFormValue("action")
-	// The server decides setup vs login from the stored state; the client may
-	// only additionally request a reset.
-	mode := modeFor(u, action == "reset")
+	s.method.HandleLogin(w, r)
+}
+
+// startSession logs the browser in as uid, ending any session it already had.
+// Login methods call it once the credential checks out.
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, uid int64) error {
 	ctx := r.Context()
-
-	switch mode {
-	case "setup", "reset":
-		if pw != r.PostFormValue("confirm") {
-			s.renderLogin(w, http.StatusBadRequest, u, mode, "Lösenorden matchar inte.")
-			return
-		}
-		if mode == "setup" {
-			err = s.Auth.SetInitialPassword(ctx, u.ID, pw)
-		} else {
-			err = s.Auth.ResetPassword(ctx, u.ID, pw)
-		}
-		switch {
-		case errors.Is(err, auth.ErrPasswordShort):
-			s.renderLogin(w, http.StatusBadRequest, u, mode, fmt.Sprintf("Lösenordet måste vara minst %d tecken.", auth.MinPasswordLen))
-			return
-		case errors.Is(err, auth.ErrAlreadySet):
-			// Someone set it in the meantime; fall back to normal login.
-			s.renderLogin(w, http.StatusConflict, u, "login", "Lösenordet är redan valt. Logga in.")
-			return
-		case err != nil:
-			serverError(w, err)
-			return
-		}
-	default:
-		err = s.Auth.CheckPassword(ctx, u.ID, pw)
-		if errors.Is(err, auth.ErrBadPassword) {
-			s.renderLogin(w, http.StatusUnauthorized, u, "login", "Fel lösenord.")
-			return
-		}
-		if err != nil {
-			serverError(w, err)
-			return
-		}
-	}
-
-	// End any session this browser already had before starting a new one.
 	if c, err := r.Cookie(CookieName); err == nil {
 		_ = s.Auth.DeleteSession(ctx, c.Value)
 	}
-	tok, exp, err := s.Auth.CreateSession(ctx, u.ID)
+	tok, exp, err := s.Auth.CreateSession(ctx, uid)
 	if err != nil {
-		serverError(w, err)
-		return
+		return err
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: CookieName, Value: tok, Path: "/", Expires: exp,
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.Cfg.CookieSecure || r.TLS != nil,
 	})
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	return nil
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -142,6 +103,169 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.Cfg.CookieSecure || r.TLS != nil})
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
+
+// ---- registration ----
+
+// signupForm is /registrera's state. Invite is a board invite token from
+// /inbjudan; with SIGNUP=invite it replaces the sign-up code.
+type signupForm struct {
+	Username, Name, Code, Invite string
+	Board                        *game.InviteInfo
+}
+
+func (s *Server) renderSignup(w http.ResponseWriter, r *http.Request, status int, msg string, f signupForm) {
+	s.render(w, status, "registrera", map[string]any{
+		"Title": "Skapa konto", "BodyClass": "is-auth", "Error": msg, "Form": f,
+		"NeedCode": s.Cfg.Signup == config.SignupInvite && f.Board == nil,
+		"MinLen":   auth.MinPasswordLen, "MaxName": auth.MaxDisplayName,
+	})
+}
+
+// signupInvite looks up a board invite carried into /registrera. ok is false
+// for a missing or invalid one (no rate-limit hit: the invite page did that).
+func (s *Server) signupInvite(ctx context.Context, tok string) (*game.InviteInfo, bool) {
+	if tok == "" {
+		return nil, false
+	}
+	info, err := s.Game.LookupInvite(ctx, tok)
+	if err != nil {
+		return nil, false
+	}
+	return &info, true
+}
+
+func (s *Server) renderSignupClosed(w http.ResponseWriter) {
+	s.render(w, http.StatusForbidden, "registrera", map[string]any{"Title": "Skapa konto", "BodyClass": "is-auth", "Closed": true})
+}
+
+func (s *Server) handleSignupForm(w http.ResponseWriter, r *http.Request) {
+	if !s.signupPossible() {
+		s.renderSignupClosed(w)
+		return
+	}
+	f := signupForm{Invite: r.URL.Query().Get("inbjudan"), Code: r.URL.Query().Get("kod")}
+	if info, ok := s.signupInvite(r.Context(), f.Invite); ok {
+		f.Board = info
+	} else {
+		f.Invite = ""
+	}
+	s.renderSignup(w, r, http.StatusOK, "", f)
+}
+
+func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
+	if !s.signupPossible() {
+		s.renderSignupClosed(w)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ogiltigt formulär.", http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	f := signupForm{Username: r.PostFormValue("username"), Name: r.PostFormValue("name"),
+		Code: r.PostFormValue("code"), Invite: r.PostFormValue("invite")}
+	info, inviteOK := s.signupInvite(ctx, f.Invite)
+	if inviteOK {
+		f.Board = info
+	}
+	if s.signupLim.blocked(r) {
+		s.renderSignup(w, r, http.StatusTooManyRequests, "För många försök. Vänta en stund och försök igen.", f)
+		return
+	}
+	s.signupLim.hit(r)
+
+	// With SIGNUP=invite a board invite stands in for the sign-up code, so
+	// it must still be valid; with SIGNUP=open a stale invite is just ignored.
+	if f.Invite != "" && !inviteOK && !s.signupOpen() {
+		f.Invite = ""
+		s.renderSignup(w, r, http.StatusBadRequest, "Inbjudan gäller inte längre. Be om en ny länk eller använd en registreringskod.", f)
+		return
+	}
+	username, err := auth.NormalizeUsername(f.Username)
+	if err != nil {
+		s.renderSignup(w, r, http.StatusBadRequest, "Användarnamnet ska vara 3–32 tecken: a–z, 0–9, punkt, understreck eller bindestreck, och börja med en bokstav eller siffra.", f)
+		return
+	}
+	name, err := auth.CleanDisplayName(f.Name)
+	if err != nil {
+		s.renderSignup(w, r, http.StatusBadRequest, displayNameMsg(err), f)
+		return
+	}
+	needCode := s.Cfg.Signup == config.SignupInvite && !inviteOK
+	if needCode && strings.TrimSpace(f.Code) == "" {
+		s.renderSignup(w, r, http.StatusBadRequest, "Fyll i registreringskoden du har fått.", f)
+		return
+	}
+	cred, msg := s.method.ParseSignup(r)
+	if msg != "" {
+		s.renderSignup(w, r, http.StatusBadRequest, msg, f)
+		return
+	}
+
+	next := "/"
+	u, err := s.createAccount(ctx, username, name, cred, func(tx *sql.Tx, u auth.User) error {
+		if needCode {
+			return s.Auth.UseSignupCode(ctx, tx, f.Code, u.ID)
+		}
+		if inviteOK {
+			board, err := s.Game.AcceptInviteTx(ctx, tx, f.Invite, u.ID)
+			if err == nil {
+				next = boardURL(board, "samla")
+			} else if s.signupOpen() {
+				next = "/inbjudan/" + f.Invite // shows why it did not work
+				return nil
+			}
+			return err
+		}
+		return nil
+	})
+	switch {
+	case errors.Is(err, auth.ErrUsernameTaken):
+		s.renderSignup(w, r, http.StatusConflict, "Användarnamnet är upptaget. Välj ett annat.", f)
+	case errors.Is(err, auth.ErrBadCode):
+		s.renderSignup(w, r, http.StatusBadRequest, "Registreringskoden gäller inte. Den kan vara använd, återkallad eller för gammal.", f)
+	case errors.Is(err, game.ErrInviteInvalid):
+		f.Invite, f.Board = "", nil
+		s.renderSignup(w, r, http.StatusBadRequest, "Inbjudan gäller inte längre. Be om en ny länk eller använd en registreringskod.", f)
+	case err != nil:
+		serverError(w, err)
+	default:
+		s.method.SignedUp(w, r, u, cred, next)
+	}
+}
+
+// createAccount creates a user with the method's credential in one
+// transaction; extra runs in the same transaction (sign-up code, invite).
+func (s *Server) createAccount(ctx context.Context, username, name string, cred Credential, extra func(*sql.Tx, auth.User) error) (auth.User, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return auth.User{}, err
+	}
+	defer tx.Rollback()
+	u, err := s.Auth.CreateUser(ctx, tx, username, name)
+	if err != nil {
+		return u, err
+	}
+	if err := s.method.SaveCredential(ctx, tx, u, cred); err != nil {
+		return u, err
+	}
+	if extra != nil {
+		if err := extra(tx, u); err != nil {
+			return u, err
+		}
+	}
+	return u, tx.Commit()
+}
+
+func displayNameMsg(err error) string {
+	if errors.Is(err, auth.ErrDisplayNameControl) {
+		return "Visningsnamnet får inte innehålla kontrolltecken."
+	}
+	return fmt.Sprintf("Visningsnamnet måste vara mellan 1 och %d tecken.", auth.MaxDisplayName)
+}
+
+// ---- pages ----
 
 var pageTitles = map[string]string{"samla": "Min lista", "avstamning": "Avstämning", "bradet": "Skrapbrädet",
 	"bubblare": "Bubblare", "sedda": "Sedda filmer", "brader": "Bräden", "installningar": "Inställningar"}
@@ -156,9 +280,31 @@ func (s *Server) page(name string) http.HandlerFunc {
 		if bd, ok := r.Context().Value(boardKey{}).(game.Board); ok {
 			data["Board"] = bd
 			data["Phase"] = string(bd.Phase)
+			if name == "samla" {
+				if iv, err := s.inviteView(r, bd, boardURL(bd.ID, "samla")); err != nil {
+					serverError(w, err)
+					return
+				} else if iv != nil {
+					data["Invite"] = iv
+				}
+			}
 		}
 		s.render(w, http.StatusOK, name, data)
 	}
+}
+
+func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, status int, extra map[string]any) {
+	u, _ := UserFrom(r.Context())
+	data := map[string]any{"User": u, "Active": "installningar", "Title": pageTitles["installningar"],
+		"Script": "installningar", "BodyClass": "page-installningar", "MinLen": auth.MinPasswordLen}
+	for k, v := range extra {
+		data[k] = v
+	}
+	s.render(w, status, "installningar", data)
+}
+
+func (s *Server) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
+	s.renderSettings(w, r, http.StatusOK, nil)
 }
 
 func (s *Server) handleAPIMe(w http.ResponseWriter, r *http.Request) {
@@ -174,31 +320,24 @@ func (s *Server) handleAPIMeName(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "Ogiltig förfrågan.")
 		return
 	}
-	if strings.ContainsFunc(body.Name, unicode.IsControl) {
-		apiError(w, http.StatusBadRequest, "Visningsnamnet får inte innehålla kontrolltecken.")
+	name, err := auth.CleanDisplayName(body.Name)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, displayNameMsg(err))
 		return
 	}
-	name := strings.TrimSpace(body.Name)
-	if n := utf8.RuneCountInString(name); n < 1 || n > 30 {
-		apiError(w, http.StatusBadRequest, "Visningsnamnet måste vara mellan 1 och 30 tecken.")
-		return
-	}
-
 	u, _ := UserFrom(r.Context())
 	updated, err := s.Auth.RenameUser(r.Context(), u.ID, name)
-	switch {
-	case errors.Is(err, auth.ErrNameTaken):
-		apiError(w, http.StatusConflict, "Den andra användaren har redan det namnet.")
-	case err != nil:
+	if err != nil {
 		log.Printf("rename user: %v", err)
 		apiError(w, http.StatusInternalServerError, "Något gick fel.")
-	default:
-		writeMe(w, updated)
+		return
 	}
+	writeMe(w, updated)
 }
 
+// writeMe is the caller's own account. The username is the caller's own.
 func writeMe(w http.ResponseWriter, u auth.User) {
-	writeJSON(w, http.StatusOK, map[string]any{"id": u.ID, "name": u.Name, "slot": u.Slot})
+	writeJSON(w, http.StatusOK, map[string]any{"id": u.ID, "name": u.Name, "username": u.Username})
 }
 
 func serverError(w http.ResponseWriter, err error) {

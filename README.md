@@ -15,6 +15,7 @@ På filmkvällen skrapar ni fram en, och det är den ni ser.
 - **Allt inför kvällen.** Betyg, svenska streamingtjänster, trailer och vem som valde filmen.
 - **Byt ut.** Inte sugen? Ta en bubblare i stället.
 - **Flera bräden.** Ett med partnern, ett med kompisarna. Varje bräde har egna listor, lottning och bubblare, och kan ha egen storlek (10–100 filmer), genrelås och genrekrav.
+- **Bjud in med länk eller QR-kod.** Den som skapar ett bräde får en inbjudan att skicka till sin motspelare.
 - **Blinda betyg.** Era betyg syns först när båda har röstat.
 
 | | |
@@ -37,8 +38,8 @@ services:
     environment:
       TMDB_API_KEY: ${TMDB_API_KEY}
       MDBLIST_API_KEY: ${MDBLIST_API_KEY:-}
-      USER1_NAME: Alexander
-      USER2_NAME: Malin
+      PUBLIC_URL: https://film.example.se
+      SIGNUP: invite           # invite | open | closed
       COOKIE_SECURE: "false"   # "true" bakom HTTPS
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
@@ -52,7 +53,8 @@ volumes:
 Lägg nycklarna i en `.env` (se `.env.example`) och kör `docker compose up -d`.
 Uppdatera med `docker compose pull && docker compose up -d`.
 
-Vid första besöket väljer var och en sitt namn och sätter ett lösenord.
+Var och en skapar ett konto på `/registrera`. Med `SIGNUP=invite` behövs en registreringskod
+(skapas i `/admin`) eller en brädinbjudan. Glömt lösenord återställs av administratören i `/admin`.
 
 ## Inställningar
 
@@ -60,9 +62,11 @@ Vid första besöket väljer var och en sitt namn och sätter ett lösenord.
 |---|---|---|
 | `TMDB_API_KEY` | – | krävs, från themoviedb.org |
 | `MDBLIST_API_KEY` | – | valfri, för betyg, från mdblist.com |
-| `USER1_NAME` / `USER2_NAME` | `Alexander` / `Malin` | standardnamn som kan ändras i appen |
+| `PUBLIC_URL` | – | adressen appen nås på, för inbjudningslänkar och QR-koder |
+| `SIGNUP` | `invite` | `invite`: kod eller brädinbjudan, `open`: alla, `closed`: bara admin skapar konton |
+| `AUTH_MODE` | `password` | inloggning: användarnamn och lösenord |
 | `COOKIE_SECURE` | `false` | `true` bakom HTTPS |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | valfritt, aktiverar `/admin` |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | aktiverar `/admin`: konton, återställning och registreringskoder |
 | `DATA_DIR` | `/data` | databas och affischer |
 | `PORT` | `8080` | |
 
@@ -73,7 +77,7 @@ Go 1.27+. Utan nycklar, mot en låtsas-TMDB:
 ```sh
 go run ./cmd/devfake &
 TMDB_API_KEY=dev TMDB_BASE_URL=http://localhost:8090/3 TMDB_IMAGE_URL=http://localhost:8090/t/p \
-MDBLIST_API_KEY=dev MDBLIST_BASE_URL=http://localhost:8090/mdb go run ./cmd/filmkvall
+MDBLIST_API_KEY=dev MDBLIST_BASE_URL=http://localhost:8090/mdb SIGNUP=open go run ./cmd/filmkvall
 ```
 
 ## Licens

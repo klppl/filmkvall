@@ -1,37 +1,17 @@
 {{define "content"}}
 <section class="auth">
-  <a class="back" href="/login">← Byt person</a>
-  <p class="eyebrow">{{.App}}</p>
-  <h1 class="auth-title">
-    {{if eq .Mode "setup"}}Hej {{.Target.Name}}!{{else if eq .Mode "reset"}}Sätt nytt lösenord{{else}}Välkommen tillbaka, {{.Target.Name}}{{end}}
-  </h1>
-  {{if eq .Mode "setup"}}<p class="lede">Första gången här. Välj ett lösenord som bara du kan.</p>{{end}}
-  {{if eq .Mode "reset"}}<p class="lede">Glömt lösenordet? Skriv ett nytt för {{.Target.Name}}. Du blir utloggad överallt annars.</p>{{end}}
+  <p class="eyebrow">Två listor · ett bräde · en kväll</p>
+  <h1 class="auth-title">{{.App}}</h1>
+  <p class="lede">Logga in för att fortsätta.</p>
 
   {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
 
-  <form method="post" action="/login/{{.Target.Slot}}" class="form">
-    <input type="hidden" name="action" value="{{.Mode}}">
-    <input type="text" name="username" value="{{.Target.Name}}" autocomplete="username" class="sr-only" readonly tabindex="-1" aria-hidden="true">
-    <label class="field">
-      <span>{{if eq .Mode "login"}}Lösenord{{else}}Nytt lösenord{{end}}</span>
-      <input type="password" name="password" required minlength="{{.MinLen}}"
-        autocomplete="{{if eq .Mode "login"}}current-password{{else}}new-password{{end}}" autofocus>
-    </label>
-    {{if ne .Mode "login"}}
-    <label class="field">
-      <span>Upprepa lösenordet</span>
-      <input type="password" name="confirm" required minlength="{{.MinLen}}" autocomplete="new-password">
-    </label>
-    <p class="hint">Minst {{.MinLen}} tecken.</p>
-    {{end}}
-    <button type="submit" class="btn">{{if eq .Mode "login"}}Logga in{{else}}Spara och logga in{{end}}</button>
+  <form method="post" action="/login" class="form">
+    <input type="hidden" name="next" value="{{.Next}}">
+    {{template "method-login" .}}
   </form>
 
-  {{if eq .Mode "login"}}
-  <a class="btn-text forgot" href="/login/{{.Target.Slot}}?reset=1">Sätt nytt lösenord</a>
-  {{else if eq .Mode "reset"}}
-  <a class="btn-text forgot" href="/login/{{.Target.Slot}}">Avbryt</a>
-  {{end}}
+  {{if .SignupURL}}<p class="auth-alt">Inget konto än? <a href="{{.SignupURL}}">Skapa konto</a></p>{{end}}
+  <p class="about-link"><a href="/om">Om Filmkväll</a></p>
 </section>
 {{end}}

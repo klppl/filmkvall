@@ -46,6 +46,7 @@
 </nav>
 {{end}}
 <div class="toasts" role="status" aria-live="polite"></div>
+{{if or .Invite .InviteJS}}<script src="/static/inbjudan.js?v={{.V}}" defer></script>{{end}}
 {{if .Script}}
 <script src="/static/icons.js?v={{.V}}" defer></script>
 <script src="/static/app.js?v={{.V}}" defer></script>

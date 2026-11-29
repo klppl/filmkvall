@@ -158,26 +158,6 @@ button { font: inherit; color: inherit; }
 
 /* ---------- auth ---------- */
 .is-auth .page { display: flex; flex-direction: column; justify-content: center; }
-.hero { padding: 12px 0 32px; }
-.title {
-  margin: 0; padding-top: .16em; font: 850 clamp(68px, 23vw, 168px)/.8 var(--display); letter-spacing: -.01em; text-transform: uppercase;
-  background: var(--foil-grad); background-size: 160% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: foil-drift 9s ease-in-out infinite alternate;
-}
-@keyframes foil-drift { to { background-position: 100% 0; } }
-.pick { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; max-width: 560px; }
-.pick-tile {
-  position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px;
-  aspect-ratio: 2 / 3; padding: 16px; border-radius: var(--r-l); text-decoration: none; color: var(--cream);
-  background: linear-gradient(170deg, var(--ink-2), var(--ink-1)); border: 1px solid var(--ink-3); overflow: hidden;
-  transition: transform .25s var(--ease-out), border-color .2s;
-}
-.pick-tile::after { content: ""; position: absolute; inset: 0; background: var(--foil-grad); opacity: 0; mix-blend-mode: overlay; transition: opacity .3s; }
-.pick-tile:hover, .pick-tile:focus-visible { border-color: var(--foil); transform: translateY(-3px); outline: none; }
-.pick-tile:hover::after { opacity: .18; }
-.pick-initial { position: absolute; top: -.06em; left: 10px; font: 900 clamp(130px, 40vw, 230px)/1 var(--display); color: transparent; -webkit-text-stroke: 1.5px rgba(214,176,98,.5); }
-.pick-name { font: 800 30px/1 var(--display); letter-spacing: .05em; text-transform: uppercase; }
-.pick-hint { font-size: 13px; color: var(--cream-2); }
 .auth { width: 100%; max-width: 420px; margin: 0 auto; }
 .auth-title { margin: 0; font: 850 clamp(40px, 11vw, 64px)/.9 var(--display); text-transform: uppercase; }
 .back { display: inline-block; margin-bottom: 28px; color: var(--cream-3); text-decoration: none; font-size: 14px; font-weight: 600; }
@@ -522,3 +502,35 @@ svg.dice path:nth-child(2) { stroke-width: 3; }
   .admin-stats { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .admin-rankings { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* ---------- accounts and invites ---------- */
+.auth-alt { margin: 22px 0 0; font-size: 14px; color: var(--cream-3); }
+.auth-alt a { color: var(--cream-2); }
+.auth .form .btn, .auth .form .btn-ghost { justify-content: center; text-align: center; text-decoration: none; }
+.invite-page .rules-line { margin-top: 14px; }
+.invite-page .lede strong, .auth .lede strong { color: var(--cream); }
+.invite-own { margin-top: 24px; }
+.settings-stack { display: grid; gap: 18px; }
+.settings-account { margin: 0; font-size: 14px; color: var(--cream-2); }
+.settings-account strong { color: var(--cream); margin-left: 6px; }
+.waiting-card { max-width: 720px; margin: -8px 0 24px; display: grid; gap: 12px; }
+.invite-panel { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.invite-qr { flex: none; width: 168px; height: 168px; border-radius: var(--r-m); background: #fff; }
+.invite-body { flex: 1 1 240px; min-width: 0; display: grid; gap: 10px; }
+.invite-text { margin: 0; font-size: 14.5px; color: var(--cream-2); line-height: 1.5; }
+.invite-link { display: flex; gap: 8px; min-width: 0; }
+.invite-link .input { flex: 1; min-width: 0; min-height: 44px; padding: 10px 12px; font-size: 14px; }
+.invite-link .btn-ghost { flex: none; min-height: 44px; }
+.invite-link .secret { font: 600 15px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; }
+.board-card-user { color: var(--cream-3); }
+.board-card-invite { position: relative; z-index: 1; }
+.board-card-invite summary { cursor: pointer; font: 600 14px var(--text); color: var(--foil-hi); width: max-content; }
+.board-card-invite[open] summary { margin-bottom: 12px; }
+.admin-notice { display: grid; gap: 10px; max-width: 560px; margin-bottom: 8px; border-color: var(--foil-lo); }
+.admin-notice p { margin: 0; }
+.admin-form { margin-top: 16px; }
+.admin-form .form { margin-top: 12px; }
+.admin-form .field { width: 100%; }
+.admin-form select.input { min-height: 52px; }
+.admin-action { margin: 0; }
+.admin-codes { margin-top: 16px; }

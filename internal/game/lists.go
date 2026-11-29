@@ -123,8 +123,9 @@ func (s *Service) Reorder(ctx context.Context, board, uid int64, order []int64) 
 }
 
 // Lock finalises the user's list. It needs at least size/2 films, and the
-// main list (the top size/2) must meet the board's genre quotas. When the
-// last member locks, reconciliation starts in the same transaction.
+// main list (the top size/2) must meet the board's genre quotas. The creator
+// may lock before a partner has joined; once both members have locked,
+// reconciliation starts in the same transaction.
 func (s *Service) Lock(ctx context.Context, board, uid int64) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
 		if err := requireUnlocked(ctx, tx, board, uid); err != nil {
@@ -154,11 +155,11 @@ func (s *Service) Lock(ctx context.Context, board, uid int64) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE board_members SET locked_at = ? WHERE board_id = ? AND user_id = ?`, s.now(), board, uid); err != nil {
 			return err
 		}
-		var unlocked int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM board_members WHERE board_id = ? AND locked_at IS NULL`, board).Scan(&unlocked); err != nil {
+		var members, locked int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(locked_at) FROM board_members WHERE board_id = ?`, board).Scan(&members, &locked); err != nil {
 			return err
 		}
-		if unlocked == 0 {
+		if members == 2 && locked == 2 {
 			return s.startReconciliation(ctx, tx, board)
 		}
 		return nil

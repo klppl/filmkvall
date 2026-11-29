@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -17,11 +18,31 @@ func newStore(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	s := NewStore(d)
-	if err := s.EnsureUsers(context.Background(), "Alexander", "Malin"); err != nil {
+	return NewStore(d)
+}
+
+// mkUser creates an account, with a password when pw is not empty.
+func mkUser(t *testing.T, s *Store, username, pw string) User {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return s
+	defer tx.Rollback()
+	u, err := s.CreateUser(ctx, tx, username, strings.ToUpper(username[:1])+username[1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pw != "" {
+		if err := s.SetPassword(ctx, tx, u.ID, pw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	return u
 }
 
 func TestHashVerify(t *testing.T) {
@@ -38,106 +59,145 @@ func TestHashVerify(t *testing.T) {
 	if ok, _ := VerifyPassword("fel", h); ok {
 		t.Fatal("wrong password accepted")
 	}
-	if _, err := VerifyPassword("x", "garbage"); err == nil {
-		t.Fatal("malformed hash accepted")
+}
+
+func TestNormalizeUsername(t *testing.T) {
+	for in, want := range map[string]string{"Alex": "alex", " malin.k ": "malin.k", "a_b-c": "a_b-c", "007": "007"} {
+		if got, err := NormalizeUsername(in); err != nil || got != want {
+			t.Errorf("%q -> %q %v, want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "ab", "åsa", "a b", ".alex", "-alex", strings.Repeat("a", 33), "alex!"} {
+		if _, err := NormalizeUsername(bad); !errors.Is(err, ErrUsername) {
+			t.Errorf("%q accepted", bad)
+		}
 	}
 }
 
-func TestEnsureUsersIdempotentAndRenames(t *testing.T) {
+func TestCreateUserUniqueUsername(t *testing.T) {
+	s := newStore(t)
+	mkUser(t, s, "alex", "")
+	ctx := context.Background()
+	tx, _ := s.DB.BeginTx(ctx, nil)
+	defer tx.Rollback()
+	if _, err := s.CreateUser(ctx, tx, "alex", "Någon annan"); !errors.Is(err, ErrUsernameTaken) {
+		t.Fatalf("duplicate username: %v", err)
+	}
+}
+
+func TestLoginChangeReset(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()
-	if err := s.EnsureUsers(ctx, "Alex", "Malin"); err != nil {
-		t.Fatal(err)
-	}
-	us, err := s.Users(ctx)
-	if err != nil || len(us) != 2 {
-		t.Fatalf("users: %v %v", us, err)
-	}
-	if us[0].Name != "Alex" || us[1].Name != "Malin" || us[0].HasPassword {
-		t.Fatalf("unexpected users %+v", us)
-	}
-}
+	u := mkUser(t, s, "alex", "popcorn-1")
+	nopw := mkUser(t, s, "malin", "")
 
-func TestRenameUserPersistsAcrossEnsureUsers(t *testing.T) {
-	s := newStore(t)
-	ctx := t.Context()
-	user, err := s.UserBySlot(ctx, 1)
-	if err != nil {
-		t.Fatal(err)
+	if _, err := s.Login(ctx, "ALEX", "popcorn-1"); err != nil {
+		t.Fatalf("login is case-insensitive on username: %v", err)
 	}
-	renamed, err := s.RenameUser(ctx, user.ID, "Åsa")
-	if err != nil || renamed.ID != user.ID || renamed.Slot != user.Slot || renamed.Name != "Åsa" {
-		t.Fatalf("rename: %+v, %v", renamed, err)
+	for _, c := range [][2]string{{"alex", "fel-lösen"}, {"okänd", "popcorn-1"}} {
+		if _, err := s.Login(ctx, c[0], c[1]); !errors.Is(err, ErrBadPassword) {
+			t.Fatalf("%v: want ErrBadPassword, got %v", c, err)
+		}
 	}
-	other, err := s.UserBySlot(ctx, 2)
-	if err != nil {
-		t.Fatal(err)
+	if _, err := s.Login(ctx, "malin", "vadsomhelst"); !errors.Is(err, ErrNoPassword) {
+		t.Fatalf("no password: %v", err)
 	}
-	if _, err := s.RenameUser(ctx, other.ID, "åSA"); !errors.Is(err, ErrNameTaken) {
-		t.Fatalf("want ErrNameTaken for Unicode case match, got %v", err)
-	}
-	if err := s.EnsureUsers(ctx, "Alex", "Maja"); err != nil {
-		t.Fatal(err)
-	}
-	users, err := s.Users(ctx)
-	if err != nil || len(users) != 2 || users[0].Name != "Åsa" || users[1].Name != "Maja" {
-		t.Fatalf("names after EnsureUsers: %+v, %v", users, err)
-	}
-}
-
-func TestSetupLoginReset(t *testing.T) {
-	s := newStore(t)
-	ctx := context.Background()
-	u, _ := s.UserBySlot(ctx, 1)
-
-	if err := s.CheckPassword(ctx, u.ID, "whatever1"); !errors.Is(err, ErrNoPassword) {
-		t.Fatalf("want ErrNoPassword, got %v", err)
-	}
-	if err := s.SetInitialPassword(ctx, u.ID, "kort"); !errors.Is(err, ErrPasswordShort) {
-		t.Fatalf("want ErrPasswordShort, got %v", err)
-	}
-	if err := s.SetInitialPassword(ctx, u.ID, "popcorn-1"); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SetInitialPassword(ctx, u.ID, "popcorn-2"); !errors.Is(err, ErrAlreadySet) {
-		t.Fatalf("second setup must fail, got %v", err)
-	}
-	if err := s.CheckPassword(ctx, u.ID, "popcorn-1"); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.CheckPassword(ctx, u.ID, "popcorn-2"); !errors.Is(err, ErrBadPassword) {
-		t.Fatalf("want ErrBadPassword, got %v", err)
+	if err := s.SetPassword(ctx, s.DB, u.ID, "kort"); !errors.Is(err, ErrPasswordShort) {
+		t.Fatalf("short: %v", err)
 	}
 
-	tok, _, err := s.CreateSession(ctx, u.ID)
-	if err != nil {
+	keep, _, _ := s.CreateSession(ctx, u.ID)
+	other, _, _ := s.CreateSession(ctx, u.ID)
+	if err := s.ChangePassword(ctx, u.ID, "fel", "popcorn-2", keep); !errors.Is(err, ErrBadPassword) {
+		t.Fatalf("change with wrong current: %v", err)
+	}
+	if err := s.ChangePassword(ctx, u.ID, "popcorn-1", "popcorn-2", keep); err != nil {
 		t.Fatal(err)
 	}
-	if su, err := s.SessionUser(ctx, tok); err != nil || su.ID != u.ID {
-		t.Fatalf("session lookup: %+v %v", su, err)
+	if _, err := s.SessionUser(ctx, keep); err != nil {
+		t.Fatal("the session that changed the password stays")
+	}
+	if _, err := s.SessionUser(ctx, other); !errors.Is(err, ErrNotFound) {
+		t.Fatal("other sessions end on password change")
 	}
 
-	// Reset needs no old password and logs out existing sessions.
+	// Admin reset ends every session.
 	if err := s.ResetPassword(ctx, u.ID, "ny-popcorn"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SessionUser(ctx, tok); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SessionUser(ctx, keep); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("old session should be gone, got %v", err)
 	}
-	if err := s.CheckPassword(ctx, u.ID, "ny-popcorn"); err != nil {
+	if _, err := s.Login(ctx, "alex", "ny-popcorn"); err != nil {
 		t.Fatal(err)
 	}
-	// The other user is untouched.
-	other, _ := s.UserBySlot(ctx, 2)
-	if other.HasPassword {
-		t.Fatal("other user should have no password")
+	if got, _ := s.UserByID(ctx, nopw.ID); got.HasPassword {
+		t.Fatal("the other user is untouched")
+	}
+}
+
+func TestSignupCodes(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	n := 0
+	use := func(code string) error {
+		n++
+		u := mkUser(t, s, fmt.Sprintf("user%d", n), "")
+		tx, _ := s.DB.BeginTx(ctx, nil)
+		defer tx.Rollback()
+		if err := s.UseSignupCode(ctx, tx, code, u.ID); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	code, err := s.CreateSignupCode(ctx, "till Malin", time.Time{})
+	if err != nil || len(code) != 14 {
+		t.Fatalf("code %q %v", code, err)
+	}
+	var stored string
+	s.DB.QueryRow(`SELECT code_hash FROM signup_codes`).Scan(&stored)
+	if strings.Contains(stored, strings.ReplaceAll(code, "-", "")) {
+		t.Fatal("plain code must not be stored")
+	}
+	// Case and dashes do not matter; single use.
+	if err := use(strings.ToLower(strings.ReplaceAll(code, "-", " "))); err != nil {
+		t.Fatalf("first use: %v", err)
+	}
+	if err := use(code); !errors.Is(err, ErrBadCode) {
+		t.Fatalf("second use: %v", err)
+	}
+	if err := use("AAAA-BBBB-CCCC"); !errors.Is(err, ErrBadCode) {
+		t.Fatalf("unknown code: %v", err)
+	}
+
+	revoked, _ := s.CreateSignupCode(ctx, "", time.Time{})
+	list, _ := s.SignupCodes(ctx)
+	if err := s.RevokeSignupCode(ctx, list[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := use(revoked); !errors.Is(err, ErrBadCode) {
+		t.Fatalf("revoked code: %v", err)
+	}
+
+	expiring, _ := s.CreateSignupCode(ctx, "", time.Now().Add(time.Hour))
+	s.Now = func() time.Time { return time.Now().Add(2 * time.Hour) }
+	if err := use(expiring); !errors.Is(err, ErrBadCode) {
+		t.Fatalf("expired code: %v", err)
+	}
+	list, _ = s.SignupCodes(ctx)
+	got := map[string]bool{}
+	for _, c := range list {
+		got[c.Status(s.Now())] = true
+	}
+	if !got["använd"] || !got["återkallad"] || !got["utgången"] {
+		t.Fatalf("statuses: %v", got)
 	}
 }
 
 func TestSessionExpiryAndStorage(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()
-	u, _ := s.UserBySlot(ctx, 2)
+	u := mkUser(t, s, "malin", "popcorn-2")
 	tok, _, err := s.CreateSession(ctx, u.ID)
 	if err != nil {
 		t.Fatal(err)

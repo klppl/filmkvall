@@ -26,11 +26,7 @@ func (f *fixture) setGenres(t *testing.T, genres string, ids ...int64) {
 
 func (f *fixture) board(t *testing.T, r Rules) int64 {
 	t.Helper()
-	id, err := f.s.CreateBoard(f.ctx, f.a, "Regler", r)
-	if err != nil {
-		t.Fatalf("create %+v: %v", r, err)
-	}
-	return id
+	return f.pair(t, f.a, "Regler", r)
 }
 
 // fullCycle plays a board of the given size: A main 1..m, B main overlapping

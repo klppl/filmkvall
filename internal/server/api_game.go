@@ -80,7 +80,8 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"board": map[string]any{"id": bd.ID, "name": bd.Name},
 		"phase": st.Phase, "round": st.Round, "slots": st.Slots, "size": st.Size, "main_size": st.Main(),
-		"me": map[string]any{"name": u.Name, "slot": u.Slot, "locked": locked},
+		"me":      map[string]any{"name": u.Name, "position": bd.Position, "locked": locked},
+		"waiting": bd.Waiting(), "partner": bd.PartnerName(),
 	})
 }
 
@@ -225,7 +226,7 @@ func (s *Server) handleRecon(w http.ResponseWriter, r *http.Request) {
 	draws := []drawJSON{}
 	for _, d := range v.Draws {
 		my, their := d.TMDB1, d.TMDB2
-		if v.MySlotIndex == 2 {
+		if v.MyPosition == 2 {
 			my, their = their, my
 		}
 		dj := drawJSON{Round: d.Round, Slot: d.Slot, Mine: s.cardOf(ctx, my), Theirs: s.cardOf(ctx, their),
@@ -246,7 +247,7 @@ func (s *Server) handleRecon(w http.ResponseWriter, r *http.Request) {
 		open = []int{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"other_name": s.otherName(ctx, u.Slot),
+		"other_name": boardFrom(ctx).PartnerName(),
 		"phase":      v.State.Phase, "round": v.State.Round, "slots": v.State.Slots, "size": v.State.Size,
 		"shared": shared, "open_slots": open, "mine": mine, "submitted": v.Submitted,
 		"draws": draws, "candidates": cands,
@@ -297,18 +298,4 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.handleRecon(w, r)
-}
-
-// otherName returns the other person's display name (names are not private).
-func (s *Server) otherName(ctx context.Context, mySlot int) string {
-	users, err := s.Auth.Users(ctx)
-	if err != nil {
-		return ""
-	}
-	for _, u := range users {
-		if u.Slot != mySlot {
-			return u.Name
-		}
-	}
-	return ""
 }

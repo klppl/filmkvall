@@ -9,9 +9,10 @@ import (
 )
 
 type AdminUser struct {
-	Name, CreatedAt, LastLoginAt string
-	Slot, Boards                 int
-	HasPassword                  bool
+	ID                                     int64
+	Username, Name, CreatedAt, LastLoginAt string
+	Boards                                 int
+	HasPassword                            bool
 }
 
 type AdminBoard struct {
@@ -87,10 +88,10 @@ func (s *Service) AdminDashboard(ctx context.Context) (AdminDashboard, error) {
 
 func adminUsers(ctx context.Context, q queryer) ([]AdminUser, error) {
 	// Player sessions record their creation time and expiry, not activity on each request.
-	rows, err := q.QueryContext(ctx, `SELECT u.name, u.slot, u.password_hash IS NOT NULL, u.created_at,
+	rows, err := q.QueryContext(ctx, `SELECT u.id, u.username, u.name, u.password_hash IS NOT NULL, u.created_at,
 		COALESCE((SELECT MAX(created_at) FROM sessions WHERE user_id = u.id), ''),
 		(SELECT COUNT(*) FROM board_members WHERE user_id = u.id)
-		FROM users u ORDER BY u.slot`)
+		FROM users u ORDER BY u.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +99,7 @@ func adminUsers(ctx context.Context, q queryer) ([]AdminUser, error) {
 	var users []AdminUser
 	for rows.Next() {
 		var u AdminUser
-		if err := rows.Scan(&u.Name, &u.Slot, &u.HasPassword, &u.CreatedAt, &u.LastLoginAt, &u.Boards); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.Name, &u.HasPassword, &u.CreatedAt, &u.LastLoginAt, &u.Boards); err != nil {
 			return nil, err
 		}
 		users = append(users, u)
@@ -135,13 +136,14 @@ func adminBoards(ctx context.Context, q queryer) ([]AdminBoard, error) {
 		if err != nil {
 			return nil, err
 		}
+		b.Board.Members = len(b.Members)
 	}
 	return boards, nil
 }
 
 func adminBoardMembers(ctx context.Context, q queryer, board int64) ([]string, error) {
 	rows, err := q.QueryContext(ctx, `SELECT u.name FROM board_members bm
-		JOIN users u ON u.id = bm.user_id WHERE bm.board_id = ? ORDER BY u.slot`, board)
+		JOIN users u ON u.id = bm.user_id WHERE bm.board_id = ? ORDER BY bm.position`, board)
 	if err != nil {
 		return nil, err
 	}

@@ -36,8 +36,11 @@ type Server struct {
 	Movies *movies.Service
 	Game   *game.Service
 	admin  *adminLogin
+	method Method
 	pages  map[string]*template.Template
 	assetV string // cache-busting version of embedded static files
+
+	loginLim, signupLim, inviteLim *limiter
 }
 
 // New builds a Server and parses templates.
@@ -53,27 +56,49 @@ func New(cfg config.Config, db *sql.DB) (*Server, error) {
 	if cfg.MDBListBaseURL != "" {
 		mc.BaseURL = cfg.MDBListBaseURL
 	}
+	if cfg.AuthMode == "" {
+		cfg.AuthMode = config.AuthPassword
+	}
+	if cfg.Signup == "" {
+		cfg.Signup = config.SignupInvite
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
 	admin := newAdminLogin(cfg.AdminUsername, cfg.AdminPassword)
 	cfg.AdminUsername, cfg.AdminPassword = "", ""
-	s := &Server{Cfg: cfg, DB: db, Auth: auth.NewStore(db), Movies: movies.New(db, tc, mc, cfg.DataDir),
-		Game: game.New(db), admin: admin, pages: map[string]*template.Template{}}
+	as := auth.NewStore(db)
+	s := &Server{Cfg: cfg, DB: db, Auth: as, Movies: movies.New(db, tc, mc, cfg.DataDir),
+		Game: game.New(db), admin: admin, pages: map[string]*template.Template{},
+		loginLim:  newLimiter(loginLimit, loginWindow, as.Now),
+		signupLim: newLimiter(signupLimit, signupWindow, as.Now),
+		inviteLim: newLimiter(inviteLimit, inviteWindow, as.Now),
+	}
+	m, err := newMethod(s, cfg.AuthMode)
+	if err != nil {
+		return nil, err
+	}
+	s.method = m
 	funcs := template.FuncMap{
 		"initial": func(name string) string {
 			r, _ := utf8.DecodeRuneInString(name)
 			return strings.ToUpper(string(r))
 		},
+		"date": svDate, "decimal": svDecimal,
 	}
 	s.assetV = staticVersion()
-	for _, p := range []string{"pick", "login", "brader", "samla", "avstamning", "bradet", "bubblare", "sedda", "installningar", "om"} {
-		t, err := template.New("layout").Funcs(funcs).ParseFS(web.Templates, "templates/layout.html", "templates/"+p+".html")
+	methodTmpl := "templates/method-" + cfg.AuthMode + ".html"
+	for _, p := range []string{"login", "registrera", "inbjudan", "brader", "samla", "avstamning", "bradet", "bubblare", "sedda", "installningar", "om"} {
+		t, err := template.New("layout").Funcs(funcs).ParseFS(web.Templates, "templates/layout.html",
+			"templates/invite-panel.html", methodTmpl, "templates/"+p+".html")
 		if err != nil {
 			return nil, err
 		}
 		s.pages[p] = t
 	}
 	for _, p := range []string{"admin", "admin-login"} {
-		t, err := template.New("layout").Funcs(template.FuncMap{"date": svDate, "decimal": svDecimal}).ParseFS(web.Templates, "templates/layout.html",
-			"templates/admin-layout.html", "templates/"+p+".html")
+		t, err := template.New("layout").Funcs(funcs).ParseFS(web.Templates, "templates/layout.html",
+			"templates/admin-layout.html", methodTmpl, "templates/"+p+".html")
 		if err != nil {
 			return nil, err
 		}
@@ -93,18 +118,22 @@ func (s *Server) Handler() http.Handler {
 	}))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
-	mux.HandleFunc("GET /login", s.handlePick)
 	mux.HandleFunc("GET /om", s.handleAbout)
-	mux.HandleFunc("GET /login/{slot}", s.handleLoginForm)
-	mux.HandleFunc("POST /login/{slot}", s.handleLoginPost)
+	mux.HandleFunc("GET /login", s.handleLoginForm)
+	mux.HandleFunc("POST /login", s.handleLoginPost)
 	mux.HandleFunc("POST /logout", s.handleLogout)
+	mux.HandleFunc("GET /registrera", s.handleSignupForm)
+	mux.HandleFunc("POST /registrera", s.handleSignup)
+	mux.HandleFunc("GET /inbjudan/{token}", s.handleInvitePage)
+	mux.HandleFunc("POST /inbjudan/{token}", s.handleInviteAccept)
 
 	auth := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.requireUser(h)) }
+	s.method.Routes(func(p string, h http.HandlerFunc) { mux.HandleFunc(p, h) }, auth)
 	auth("GET /{$}", s.handleHome)
 	auth("GET /brader", s.handleBoards)
 	auth("POST /brader", s.handleBoardCreate)
 	auth("GET /sedda", s.page("sedda"))
-	auth("GET /installningar", s.page("installningar"))
+	auth("GET /installningar", s.handleSettingsPage)
 	// Old single-board URLs lead to the same page on the current board.
 	for _, p := range boardPages {
 		auth("GET /"+p, s.handleOldPage(p))
@@ -122,6 +151,8 @@ func (s *Server) Handler() http.Handler {
 		auth(method+" "+path, s.withBoard(h))
 	}
 	b("GET /b/{board}", s.handleBoardHome)
+	b("GET /b/{board}/inbjudan.svg", s.handleInviteQR)
+	b("POST /b/{board}/inbjudan", s.handleInviteManage)
 	b("GET /b/{board}/{$}", s.handleBoardHome)
 	for _, p := range boardPages {
 		b("GET /b/{board}/"+p, s.page(p))
@@ -176,7 +207,11 @@ func (s *Server) requireUser(next http.Handler) http.Handler {
 				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "inte inloggad"})
 				return
 			}
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			to := "/login"
+			if r.Method == http.MethodGet && r.URL.Path != "/" {
+				to += "?next=" + url.QueryEscape(r.URL.RequestURI())
+			}
+			http.Redirect(w, r, to, http.StatusSeeOther)
 			return
 		}
 		next.ServeHTTP(w, r)

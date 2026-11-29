@@ -319,6 +319,7 @@ func (s *Service) Tonight(ctx context.Context, board int64) (TonightFilm, bool, 
 type SwapEntry struct {
 	Rejected, Chosen int64
 	UserID           int64
+	By               string // display name of the member who swapped
 	At               string
 	BoardID          int64
 	BoardName        string
@@ -335,8 +336,8 @@ func (s *Service) AllSwaps(ctx context.Context, uid int64) ([]SwapEntry, error) 
 }
 
 func (s *Service) swaps(ctx context.Context, filter string, arg int64) ([]SwapEntry, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT w.rejected, w.chosen, COALESCE(w.user_id, 0), w.created_at, b.id, b.name
-		FROM swaps w JOIN boards b ON b.id = w.board_id `+filter+` ORDER BY w.id DESC LIMIT 100`, arg)
+	rows, err := s.DB.QueryContext(ctx, `SELECT w.rejected, w.chosen, COALESCE(w.user_id, 0), COALESCE(u.name, ''), w.created_at, b.id, b.name
+		FROM swaps w JOIN boards b ON b.id = w.board_id LEFT JOIN users u ON u.id = w.user_id `+filter+` ORDER BY w.id DESC LIMIT 100`, arg)
 	if err != nil {
 		return nil, err
 	}
@@ -344,7 +345,7 @@ func (s *Service) swaps(ctx context.Context, filter string, arg int64) ([]SwapEn
 	var out []SwapEntry
 	for rows.Next() {
 		var e SwapEntry
-		if err := rows.Scan(&e.Rejected, &e.Chosen, &e.UserID, &e.At, &e.BoardID, &e.BoardName); err != nil {
+		if err := rows.Scan(&e.Rejected, &e.Chosen, &e.UserID, &e.By, &e.At, &e.BoardID, &e.BoardName); err != nil {
 			return nil, err
 		}
 		out = append(out, e)

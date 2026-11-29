@@ -31,12 +31,16 @@ func has(gs []int, g int) bool {
 }
 
 // createRulesBoard posts the /brader form and returns the new board's id.
-func createRulesBoard(t *testing.T, c *http.Client, base string, v url.Values) int64 {
+// With a partner, the partner accepts the board's invite.
+func createRulesBoard(t *testing.T, c *http.Client, base string, v url.Values, partner ...*http.Client) int64 {
 	t.Helper()
 	r := post(t, c, base+"/brader", v)
 	var id int64
 	if _, err := fmt.Sscanf(r.Header.Get("Location"), "/b/%d/samla", &id); r.StatusCode != http.StatusSeeOther || err != nil {
 		t.Fatalf("create %v: %d", v, r.StatusCode)
+	}
+	for _, p := range partner {
+		join(t, c, p, base, id)
 	}
 	return id
 }
@@ -264,7 +268,7 @@ func TestRulesBoardNeverLeaks(t *testing.T) {
 		t.Fatal("no common quota genre")
 	}
 	id := createRulesBoard(t, a, base, url.Values{"name": {"Tema"}, "size": {"20"},
-		"genre": {"27", "35", "18", "53"}, "qg": {fmt.Sprint(quota)}, "qm": {"1"}})
+		"genre": {"27", "35", "18", "53"}, "qg": {fmt.Sprint(quota)}, "qm": {"1"}}, b)
 	boards := []int64{id}
 	api := fmt.Sprintf("%s/api/b/%d", base, id)
 	searchPath := fmt.Sprintf("/api/search?q=zzz&b=%d", id)

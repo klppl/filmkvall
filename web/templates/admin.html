@@ -3,11 +3,20 @@
   <p class="eyebrow">Administration</p>
   <h1 class="h1">Översikt</h1>
 </header>
+{{with .Notice}}
+<section class="note admin-notice" role="status" aria-labelledby="admin-notice">
+  <h2 class="h3" id="admin-notice">{{.Title}}</h2>
+  <p>{{.Text}}</p>
+  {{if .Secret}}<div class="invite-link"><input class="input secret" type="text" value="{{.Secret}}" readonly aria-label="Visas bara nu" data-invite-url><button type="button" class="btn-ghost" data-copy>Kopiera</button></div>{{end}}
+</section>
+{{end}}
+{{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
+{{template "admin-accounts" .}}
 {{with .Dashboard}}
 <section class="section" aria-labelledby="admin-stats">
   <h2 class="h2" id="admin-stats">Statistik</h2>
   <dl class="admin-stats">
-    <div><dt>Användare</dt><dd>{{len .Users}}</dd></div>
+    <div><dt>Konton</dt><dd>{{len .Users}}</dd></div>
     <div><dt>Bräden</dt><dd>{{len .Boards}}</dd></div>
     <div><dt>Samlar</dt><dd>{{.Collect}}</dd></div>
     <div><dt>Lottning</dt><dd>{{.Reconcile}}</dd></div>
@@ -42,26 +51,6 @@
     </article>
     {{else}}
     <p class="empty">Inga bräden än.</p>
-    {{end}}
-  </div>
-</section>
-
-<section class="section" aria-labelledby="admin-users">
-  <h2 class="h2" id="admin-users">Användare</h2>
-  <div class="boards">
-    {{range .Users}}
-    <article class="board-card">
-      <h3 class="h3">{{.Name}}</h3>
-      <dl class="admin-details">
-        <div><dt>Plats</dt><dd>{{.Slot}}</dd></div>
-        <div><dt>Lösenord valt</dt><dd>{{if .HasPassword}}Ja{{else}}Nej{{end}}</dd></div>
-        <div><dt>Skapad</dt><dd>{{date .CreatedAt}}</dd></div>
-        <div><dt>Senaste sparade inloggning</dt><dd>{{if .LastLoginAt}}{{.LastLoginAt}} UTC{{else}}–{{end}}</dd></div>
-        <div><dt>Medlem i antal bräden</dt><dd>{{.Boards}}</dd></div>
-      </dl>
-    </article>
-    {{else}}
-    <p class="empty">Inga användare än.</p>
     {{end}}
   </div>
 </section>
@@ -102,6 +91,95 @@
   {{end}}
 </section>
 {{end}}
+{{end}}
+
+{{define "admin-accounts"}}
+<section class="section" aria-labelledby="admin-users">
+  <h2 class="h2" id="admin-users">Konton</h2>
+  <p class="hint">Inloggning: {{.Method}} · Registrering: {{if eq .Signup "open"}}öppen{{else if eq .Signup "closed"}}stängd, bara administratören skapar konton{{else}}med kod eller brädinbjudan{{end}}</p>
+  <div class="boards">
+    {{range .Users}}
+    <article class="board-card">
+      <div class="board-card-head">
+        <h3 class="h3">{{.Username}}</h3>
+        <span class="chip">{{.Status}}</span>
+      </div>
+      <dl class="admin-details">
+        <div><dt>Visningsnamn</dt><dd>{{.Name}}</dd></div>
+        <div><dt>Skapad</dt><dd>{{date .CreatedAt}}</dd></div>
+        <div><dt>Senaste sparade inloggning</dt><dd>{{if .LastLoginAt}}{{.LastLoginAt}} UTC{{else}}–{{end}}</dd></div>
+        <div><dt>Medlem i antal bräden</dt><dd>{{.Boards}}</dd></div>
+      </dl>
+      <form method="post" action="/admin/konton/{{.ID}}/aterstall" class="admin-action">
+        <button type="submit" class="btn-quiet">Återställ</button>
+      </form>
+    </article>
+    {{else}}
+    <p class="empty">Inga konton än.</p>
+    {{end}}
+  </div>
+
+  <form method="post" action="/admin/konton" class="note settings-card admin-form">
+    <h3 class="h3">Skapa konto</h3>
+    <div class="form">
+      <label class="field">
+        <span>Användarnamn</span>
+        <input type="text" name="username" value="{{.Form.username}}" required minlength="3" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false">
+      </label>
+      <label class="field">
+        <span>Visningsnamn <span class="muted">· valfritt</span></span>
+        <input type="text" name="name" value="{{.Form.name}}" maxlength="30" autocomplete="off">
+      </label>
+      {{template "method-admin-create" .}}
+      <button type="submit" class="btn">Skapa konto</button>
+    </div>
+  </form>
+</section>
+
+<section class="section" id="koder" aria-labelledby="admin-codes">
+  <h2 class="h2" id="admin-codes">Registreringskoder</h2>
+  <p class="hint">En kod räcker till ett konto{{if ne .Signup "invite"}} och används bara när SIGNUP=invite{{end}}. Koden visas bara när den skapas.</p>
+  <form method="post" action="/admin/koder" class="note settings-card admin-form">
+    <div class="form">
+      <label class="field">
+        <span>Anteckning <span class="muted">· valfri, t.ex. vem den är till</span></span>
+        <input type="text" name="note" value="{{.Form.note}}" maxlength="80" autocomplete="off">
+      </label>
+      <label class="field">
+        <span>Giltig</span>
+        <select name="expires" class="input">
+          <option value="7">7 dagar</option>
+          <option value="1">1 dag</option>
+          <option value="30">30 dagar</option>
+          <option value="0">Tills den används</option>
+        </select>
+      </label>
+      <button type="submit" class="btn">Skapa kod</button>
+    </div>
+  </form>
+  {{if .Codes}}
+  <div class="boards admin-codes">
+    {{range .Codes}}
+    <article class="board-card">
+      <div class="board-card-head">
+        <h3 class="h3">{{if .Note}}{{.Note}}{{else}}Kod {{.ID}}{{end}}</h3>
+        <span class="chip{{if eq .State "aktiv"}} chip-sage{{end}}">{{.State}}</span>
+      </div>
+      <dl class="admin-details">
+        <div><dt>Skapad</dt><dd>{{date .CreatedAt}}</dd></div>
+        <div><dt>Giltig till</dt><dd>{{if .ExpiresAt}}{{date .ExpiresAt}}{{else}}–{{end}}</dd></div>
+        {{if .UsedAt}}<div><dt>Använd av</dt><dd>{{.UsedBy}} · {{date .UsedAt}}</dd></div>{{end}}
+      </dl>
+      {{if eq .State "aktiv"}}
+      <form method="post" action="/admin/koder/{{.ID}}/aterkalla" class="admin-action">
+        <button type="submit" class="btn-quiet">Återkalla</button>
+      </form>
+      {{end}}
+    </article>
+    {{end}}
+  </div>
+  {{end}}
+</section>
 {{end}}
 
 {{define "admin-ranking"}}

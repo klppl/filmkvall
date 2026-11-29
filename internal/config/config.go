@@ -2,8 +2,10 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // AppName is the single place to rename the app.
@@ -15,8 +17,9 @@ type Config struct {
 	DataDir       string
 	TMDBAPIKey    string // v3 API key or v4 read access token (milestone 2)
 	MDBListKey    string // milestone 2
-	User1Name     string
-	User2Name     string
+	AuthMode      string // password | magiclink | link (AUTH_MODE)
+	Signup        string // invite | open | closed (SIGNUP)
+	PublicURL     string // e.g. https://film.example.se, no trailing slash
 	AdminUsername string
 	AdminPassword string
 	CookieSecure  bool
@@ -34,8 +37,9 @@ func Load() Config {
 		DataDir:       env("DATA_DIR", "./data"),
 		TMDBAPIKey:    os.Getenv("TMDB_API_KEY"),
 		MDBListKey:    os.Getenv("MDBLIST_API_KEY"),
-		User1Name:     env("USER1_NAME", "Alexander"),
-		User2Name:     env("USER2_NAME", "Malin"),
+		AuthMode:      strings.ToLower(env("AUTH_MODE", AuthPassword)),
+		Signup:        strings.ToLower(env("SIGNUP", SignupInvite)),
+		PublicURL:     strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
 		AdminUsername: os.Getenv("ADMIN_USERNAME"),
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
 		CookieSecure:  os.Getenv("COOKIE_SECURE") == "true",
@@ -44,6 +48,50 @@ func Load() Config {
 		TMDBImageURL:   os.Getenv("TMDB_IMAGE_URL"),
 		MDBListBaseURL: os.Getenv("MDBLIST_BASE_URL"),
 	}
+}
+
+// Login methods (AUTH_MODE).
+const (
+	AuthPassword  = "password"
+	AuthMagicLink = "magiclink"
+	AuthLink      = "link"
+)
+
+// Sign-up modes (SIGNUP).
+const (
+	SignupInvite = "invite" // a sign-up code from the admin, or a board invite
+	SignupOpen   = "open"
+	SignupClosed = "closed" // only the admin creates accounts
+)
+
+// Validate checks the enumerated settings. Whether a login method is actually
+// implemented is up to the server.
+func (c Config) Validate() error {
+	switch c.AuthMode {
+	case AuthPassword, AuthMagicLink, AuthLink:
+	default:
+		return fmt.Errorf("AUTH_MODE=%s is not valid (password, magiclink or link)", c.AuthMode)
+	}
+	switch c.Signup {
+	case SignupInvite, SignupOpen, SignupClosed:
+	default:
+		return fmt.Errorf("SIGNUP=%s is not valid (invite, open or closed)", c.Signup)
+	}
+	if c.PublicURL != "" && !strings.HasPrefix(c.PublicURL, "http://") && !strings.HasPrefix(c.PublicURL, "https://") {
+		return fmt.Errorf("PUBLIC_URL must start with http:// or https://")
+	}
+	return nil
+}
+
+// Deprecated lists set environment variables that are no longer used.
+func Deprecated() []string {
+	var out []string
+	for _, k := range []string{"USER1_NAME", "USER2_NAME"} {
+		if os.Getenv(k) != "" {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // DBPath is the SQLite file inside DataDir.

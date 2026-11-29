@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"filmkvall/internal/auth"
 	"filmkvall/internal/game"
 	"filmkvall/internal/movies"
 )
@@ -75,8 +76,9 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 		handleErr(w, err)
 		return
 	}
+	u, _ := UserFrom(ctx)
 	seen := map[int64]bool{}
-	if list, err := s.Game.Seen(ctx, 0); err == nil {
+	if list, err := s.Game.Seen(ctx, game.BoardCircle(bd, u.ID)); err == nil {
 		for _, e := range list {
 			seen[e.TMDBID] = true
 		}
@@ -95,7 +97,7 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 	pool, _ := s.Game.Pool(ctx, bd.ID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"tiles": out, "size": bd.Size, "tonight": s.tonight(ctx, bd.ID), "pool_count": len(pool),
-		"show_chosen_by": s.Game.Setting(ctx, settingChosenBy, true),
+		"show_chosen_by": s.Game.Setting(ctx, u.ID, settingChosenBy, true),
 	})
 }
 
@@ -141,16 +143,18 @@ type fullJSON struct {
 	OtherName string `json:"other_name"`
 }
 
-func (s *Server) full(ctx context.Context, uid int64, slot int, board, tmdbID int64) (fullJSON, error) {
+// full is a film's detail sheet on a board. Ratings and "valdes av" only
+// involve the two members of this board.
+func (s *Server) full(ctx context.Context, u auth.User, bd game.Board, tmdbID int64) (fullJSON, error) {
 	m, err := s.Movies.Full(ctx, tmdbID)
 	if err != nil {
 		return fullJSON{}, err
 	}
-	f := fullJSON{movieDetail: detail(m), OtherName: s.otherName(ctx, slot)}
-	if s.Game.Setting(ctx, settingChosenBy, true) {
-		f.ChosenBy = s.chosenByText(ctx, board, tmdbID)
+	f := fullJSON{movieDetail: detail(m), OtherName: bd.PartnerName()}
+	if s.Game.Setting(ctx, u.ID, settingChosenBy, true) {
+		f.ChosenBy = chosenByText(game.ChosenBy(ctx, s.DB, bd.ID, tmdbID), u, bd)
 	}
-	if e, ok, err := s.Game.SeenStatus(ctx, uid, tmdbID); err == nil && ok {
+	if e, ok, err := s.Game.SeenStatus(ctx, game.BoardCircle(bd, u.ID), tmdbID); err == nil && ok {
 		f.Seen = &struct {
 			Mine   int  `json:"mine"`
 			Theirs int  `json:"theirs"`
@@ -160,16 +164,16 @@ func (s *Server) full(ctx context.Context, uid int64, slot int, board, tmdbID in
 	return f, nil
 }
 
-func (s *Server) chosenByText(ctx context.Context, board, tmdbID int64) string {
-	mask := game.ChosenBy(ctx, s.DB, board, tmdbID)
-	if mask == 3 {
+// chosenByText turns a pot mask (bit 1 = position 1, bit 2 = position 2)
+// into a name.
+func chosenByText(mask int, u auth.User, bd game.Board) string {
+	switch {
+	case mask == 3:
 		return "båda"
-	}
-	users, _ := s.Auth.Users(ctx)
-	for _, u := range users {
-		if mask == 1<<(u.Slot-1) {
-			return u.Name
-		}
+	case mask == 1<<(bd.Position-1):
+		return u.Name
+	case bd.Partner != nil && mask == 1<<(bd.Partner.Position-1):
+		return bd.Partner.Name
 	}
 	return ""
 }
@@ -182,7 +186,7 @@ func (s *Server) handleTile(w http.ResponseWriter, r *http.Request) {
 		handleErr(w, err)
 		return
 	}
-	f, err := s.full(r.Context(), u.ID, u.Slot, bd.ID, film)
+	f, err := s.full(r.Context(), u, bd, film)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -208,7 +212,7 @@ func (s *Server) handleSwap(w http.ResponseWriter, r *http.Request) {
 		handleErr(w, err)
 		return
 	}
-	f, err := s.full(r.Context(), u.ID, u.Slot, bd.ID, y)
+	f, err := s.full(r.Context(), u, bd, y)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -228,7 +232,7 @@ func (s *Server) handleTonight(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"tonight": nil})
 		return
 	}
-	f, err := s.full(r.Context(), u.ID, u.Slot, bd.ID, t.TMDBID)
+	f, err := s.full(r.Context(), u, bd, t.TMDBID)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -290,11 +294,6 @@ func (s *Server) writeHistory(w http.ResponseWriter, r *http.Request, sw []game.
 		handleErr(w, err)
 		return
 	}
-	users, _ := s.Auth.Users(ctx)
-	names := map[int64]string{}
-	for _, u := range users {
-		names[u.ID] = u.Name
-	}
 	type entry struct {
 		Rejected *movieCard `json:"rejected"`
 		Chosen   *movieCard `json:"chosen"`
@@ -305,13 +304,14 @@ func (s *Server) writeHistory(w http.ResponseWriter, r *http.Request, sw []game.
 	}
 	out := []entry{}
 	for _, e := range sw {
-		out = append(out, entry{Rejected: s.cardOf(ctx, e.Rejected), Chosen: s.cardOf(ctx, e.Chosen), By: names[e.UserID], At: e.At,
+		out = append(out, entry{Rejected: s.cardOf(ctx, e.Rejected), Chosen: s.cardOf(ctx, e.Chosen), By: e.By, At: e.At,
 			Board: e.BoardName, BoardID: e.BoardID})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"swaps": out})
 }
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
 	var b struct {
 		ShowChosenBy *bool `json:"show_chosen_by"`
 	}
@@ -320,21 +320,38 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if b.ShowChosenBy != nil {
-		if err := s.Game.SetSetting(r.Context(), settingChosenBy, *b.ShowChosenBy); err != nil {
+		if err := s.Game.SetSetting(r.Context(), u.ID, settingChosenBy, *b.ShowChosenBy); err != nil {
 			handleErr(w, err)
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"show_chosen_by": s.Game.Setting(r.Context(), settingChosenBy, true)})
+	writeJSON(w, http.StatusOK, map[string]any{"show_chosen_by": s.Game.Setting(r.Context(), u.ID, settingChosenBy, true)})
 }
 
 func (s *Server) handleSeen(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
 	ctx := r.Context()
-	list, err := s.Game.Seen(ctx, u.ID)
+	partners, err := s.Game.Partners(ctx, u.ID)
 	if err != nil {
 		handleErr(w, err)
 		return
+	}
+	circle := []int64{u.ID}
+	for _, p := range partners {
+		circle = append(circle, p.UserID)
+	}
+	list, err := s.Game.Seen(ctx, circle)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	otherName := ""
+	switch len(partners) {
+	case 0:
+	case 1:
+		otherName = partners[0].Name
+	default:
+		otherName = "de andra"
 	}
 	type entry struct {
 		movieCard
@@ -351,7 +368,7 @@ func (s *Server) handleSeen(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, entry{movieCard: *c, SeenAt: e.SeenAt, Mine: e.Mine, Theirs: e.Theirs, Both: e.Both})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out, "other_name": s.otherName(ctx, u.Slot)})
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "other_name": otherName})
 }
 
 func (s *Server) handleSeenAdd(w http.ResponseWriter, r *http.Request) {

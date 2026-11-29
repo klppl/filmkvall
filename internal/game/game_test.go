@@ -8,7 +8,6 @@ import (
 	"sort"
 	"testing"
 
-	"filmkvall/internal/auth"
 	"filmkvall/internal/db"
 	"filmkvall/internal/movies"
 )
@@ -27,7 +26,7 @@ func (r *seqRand) Intn(n int) int {
 
 type fixture struct {
 	s    *Service
-	a, b int64 // user ids for slot 1 and 2
+	a, b int64 // user ids: a creates the test board (position 1), b joins it
 	bd   int64 // the board under test
 	ctx  context.Context
 }
@@ -40,24 +39,57 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { d.Close() })
 	ctx := context.Background()
-	as := auth.NewStore(d)
-	if err := as.EnsureUsers(ctx, "Alexander", "Malin"); err != nil {
-		t.Fatal(err)
-	}
+	a, b := mkUsers(t, d)
 	for id := int64(1); id <= 300; id++ {
 		if err := movies.UpsertBasic(ctx, d, movies.Movie{TMDBID: id, Title: fmt.Sprintf("Film %d", id), GenreIDs: []int{27}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	ua, _ := as.UserBySlot(ctx, 1)
-	ub, _ := as.UserBySlot(ctx, 2)
 	s := New(d)
 	s.Rand = &seqRand{}
-	bd, err := s.CreateBoard(ctx, ua.ID, "Testbrädet", Rules{})
-	if err != nil {
-		t.Fatal(err)
+	f := &fixture{s: s, a: a, b: b, ctx: ctx}
+	f.bd = f.pair(t, a, "Testbrädet", Rules{})
+	return f
+}
+
+// mkUsers creates the accounts alex (Alexander) and malin (Malin).
+func mkUsers(t *testing.T, d *sql.DB) (int64, int64) {
+	t.Helper()
+	var ids [2]int64
+	for i, n := range [][2]string{{"alex", "Alexander"}, {"malin", "Malin"}} {
+		if err := d.QueryRow(`INSERT INTO users(username, name) VALUES (?, ?) RETURNING id`, n[0], n[1]).Scan(&ids[i]); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return &fixture{s: s, a: ua.ID, b: ub.ID, bd: bd, ctx: ctx}
+	return ids[0], ids[1]
+}
+
+// pair creates a board by creator and lets the other fixture user accept
+// its invite, so both are members.
+func (f *fixture) pair(t *testing.T, creator int64, name string, r Rules) int64 {
+	t.Helper()
+	id, err := f.s.CreateBoard(f.ctx, creator, name, r)
+	if err != nil {
+		t.Fatalf("create %q %+v: %v", name, r, err)
+	}
+	other := f.b
+	if creator == f.b {
+		other = f.a
+	}
+	f.join(t, id, creator, other)
+	return id
+}
+
+// join accepts board's invite (created by creator) as uid.
+func (f *fixture) join(t *testing.T, board, creator, uid int64) {
+	t.Helper()
+	tok, ok, err := f.s.Invite(f.ctx, board, creator)
+	if err != nil || !ok {
+		t.Fatalf("invite for %d: %v %v", board, ok, err)
+	}
+	if got, err := f.s.AcceptInvite(f.ctx, tok, uid); err != nil || got != board {
+		t.Fatalf("accept: %d %v", got, err)
+	}
 }
 
 func (f *fixture) fill(t *testing.T, uid int64, ids ...int64) {
@@ -564,17 +596,32 @@ func TestSeenRatingsPrivateUntilBoth(t *testing.T) {
 		t.Fatal("score range")
 	}
 	f.s.Rate(f.ctx, f.a, film, 8)
-	eb, _, _ := f.s.SeenStatus(f.ctx, f.b, film)
+	eb, _, _ := f.s.SeenStatus(f.ctx, []int64{f.b, f.a}, film)
 	if eb.Theirs != 0 || eb.Both {
 		t.Fatalf("B must not see A's score yet: %+v", eb)
 	}
 	f.s.Rate(f.ctx, f.b, film, 6)
-	ea, _, _ := f.s.SeenStatus(f.ctx, f.a, film)
+	ea, _, _ := f.s.SeenStatus(f.ctx, []int64{f.a, f.b}, film)
 	if !ea.Both || ea.Mine != 8 || ea.Theirs != 6 {
 		t.Fatalf("after both: %+v", ea)
 	}
-	list, _ := f.s.Seen(f.ctx, f.b)
+	list, _ := f.s.Seen(f.ctx, []int64{f.b, f.a})
 	if len(list) != 1 || list[0].Mine != 6 || list[0].Theirs != 8 {
 		t.Fatalf("seen list %+v", list)
+	}
+	// Someone who shares no board with them sees none of it.
+	var carol int64
+	f.s.DB.QueryRow(`INSERT INTO users(username, name) VALUES ('carol', 'Carol') RETURNING id`).Scan(&carol)
+	if ps, _ := f.s.Partners(f.ctx, carol); len(ps) != 0 {
+		t.Fatalf("carol partners %+v", ps)
+	}
+	if l, _ := f.s.Seen(f.ctx, []int64{carol}); len(l) != 0 {
+		t.Fatalf("outsider sees seen list: %+v", l)
+	}
+	if err := f.s.Rate(f.ctx, carol, film, 3); !errors.Is(err, ErrNotSeen) {
+		t.Fatalf("outsider rated: %v", err)
+	}
+	if err := f.s.MarkSeen(f.ctx, carol, film); !errors.Is(err, ErrNotWatched) {
+		t.Fatalf("outsider marked seen: %v", err)
 	}
 }

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -22,6 +21,12 @@ func newTestServer(t *testing.T) *httptest.Server {
 }
 
 func newTestApp(t *testing.T) (*httptest.Server, *Server) {
+	return newTestAppCfg(t, nil)
+}
+
+// newTestAppCfg starts a test server with SIGNUP=open (so login can register
+// accounts) unless edit changes the config.
+func newTestAppCfg(t *testing.T, edit func(*config.Config)) (*httptest.Server, *Server) {
 	t.Helper()
 	d, err := db.Open(":memory:")
 	if err != nil {
@@ -30,13 +35,14 @@ func newTestApp(t *testing.T) (*httptest.Server, *Server) {
 	t.Cleanup(func() { d.Close() })
 	fake := httptest.NewServer(fakeapi.New(150).Handler())
 	t.Cleanup(fake.Close)
-	s, err := New(config.Config{User1Name: "Alexander", User2Name: "Malin", DataDir: t.TempDir(),
+	cfg := config.Config{Signup: config.SignupOpen, DataDir: t.TempDir(),
 		TMDBAPIKey: "test", TMDBBaseURL: fake.URL + "/3", TMDBImageURL: fake.URL + "/t/p",
-		MDBListKey: "test", MDBListBaseURL: fake.URL + "/mdb"}, d)
-	if err != nil {
-		t.Fatal(err)
+		MDBListKey: "test", MDBListBaseURL: fake.URL + "/mdb"}
+	if edit != nil {
+		edit(&cfg)
 	}
-	if err := s.Auth.EnsureUsers(context.Background(), "Alexander", "Malin"); err != nil {
+	s, err := New(cfg, d)
+	if err != nil {
 		t.Fatal(err)
 	}
 	ts := httptest.NewServer(s.Handler())
@@ -44,16 +50,31 @@ func newTestApp(t *testing.T) (*httptest.Server, *Server) {
 	return ts, s
 }
 
-// login sets up the password for a slot and returns a logged-in client.
-func login(t *testing.T, ts *httptest.Server, slot string) *http.Client {
+// testUser maps the old slot shorthands to accounts: "1" is alex
+// (Alexander), "2" is malin (Malin); anything else is used as is.
+func testUser(who string) (username, name string) {
+	switch who {
+	case "1":
+		return "alex", "Alexander"
+	case "2":
+		return "malin", "Malin"
+	}
+	return who, strings.ToUpper(who[:1]) + who[1:]
+}
+
+// login logs an account in, registering it first (SIGNUP=open) if needed,
+// and returns the logged-in client.
+func login(t *testing.T, ts *httptest.Server, who string) *http.Client {
 	t.Helper()
+	username, name := testUser(who)
+	pw := "popcorn-" + username
 	c := client(t)
-	r := post(t, c, ts.URL+"/login/"+slot, url.Values{"action": {"setup"}, "password": {"popcorn-" + slot}, "confirm": {"popcorn-" + slot}})
+	r := post(t, c, ts.URL+"/login", url.Values{"username": {username}, "password": {pw}})
 	if r.StatusCode != http.StatusSeeOther {
-		r = post(t, c, ts.URL+"/login/"+slot, url.Values{"action": {"login"}, "password": {"popcorn-" + slot}})
+		r = post(t, c, ts.URL+"/registrera", url.Values{"username": {username}, "name": {name}, "password": {pw}, "confirm": {pw}})
 	}
 	if r.StatusCode != http.StatusSeeOther {
-		t.Fatalf("login %s: %d", slot, r.StatusCode)
+		t.Fatalf("login %s: %d", who, r.StatusCode)
 	}
 	return c
 }
@@ -105,29 +126,35 @@ func TestUnauthenticated(t *testing.T) {
 	if r, _ := get(t, c, ts.URL+"/"); r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/login" {
 		t.Fatalf("home should redirect to login, got %d", r.StatusCode)
 	}
+	if r, _ := get(t, c, ts.URL+"/brader"); r.Header.Get("Location") != "/login?next=%2Fbrader" {
+		t.Fatalf("pages redirect to login and back: %s", r.Header.Get("Location"))
+	}
 	if r, _ := get(t, c, ts.URL+"/api/me"); r.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("api should 401, got %d", r.StatusCode)
 	}
+	login(t, ts, "1")
 	r, body := get(t, c, ts.URL+"/login")
-	if r.StatusCode != 200 || !strings.Contains(body, "Alexander") || !strings.Contains(body, "Malin") {
-		t.Fatalf("picker missing users: %d", r.StatusCode)
+	if r.StatusCode != 200 || !strings.Contains(body, `name="username"`) || !strings.Contains(body, `href="/registrera"`) {
+		t.Fatalf("login form: %d", r.StatusCode)
+	}
+	if strings.Contains(body, "Alexander") || strings.Contains(body, "alex") {
+		t.Fatal("the login page must not list users")
 	}
 }
 
-func TestSetupLoginResetFlow(t *testing.T) {
+func TestLoginLogoutAndRemovedSelfReset(t *testing.T) {
 	ts := newTestServer(t)
+	login(t, ts, "1") // registers alex
 	c := client(t)
-
-	_, body := get(t, c, ts.URL+"/login/1")
-	if !strings.Contains(body, `value="setup"`) {
-		t.Fatal("first visit should show setup form")
+	if r := post(t, c, ts.URL+"/login", url.Values{"username": {"alex"}, "password": {"fel-lösen"}}); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("wrong password: %d", r.StatusCode)
 	}
-	if r := post(t, c, ts.URL+"/login/1", url.Values{"action": {"setup"}, "password": {"popcorn-1"}, "confirm": {"nope"}}); r.StatusCode != 400 {
-		t.Fatalf("mismatch should 400, got %d", r.StatusCode)
+	if r := post(t, c, ts.URL+"/login", url.Values{"username": {"okand"}, "password": {"popcorn-alex"}}); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unknown user: %d", r.StatusCode)
 	}
-	r := post(t, c, ts.URL+"/login/1", url.Values{"action": {"setup"}, "password": {"popcorn-1"}, "confirm": {"popcorn-1"}})
-	if r.StatusCode != http.StatusSeeOther {
-		t.Fatalf("setup should redirect, got %d", r.StatusCode)
+	r := post(t, c, ts.URL+"/login", url.Values{"username": {"Alex"}, "password": {"popcorn-alex"}, "next": {"/brader"}})
+	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/brader" {
+		t.Fatalf("login: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
 	var sc *http.Cookie
 	for _, ck := range r.Cookies() {
@@ -139,58 +166,95 @@ func TestSetupLoginResetFlow(t *testing.T) {
 		t.Fatalf("bad session cookie: %+v", sc)
 	}
 	resp, body := get(t, c, ts.URL+"/api/me")
-	if resp.StatusCode != 200 || !strings.Contains(body, `"name":"Alexander"`) {
+	if resp.StatusCode != 200 || !strings.Contains(body, `"name":"Alexander"`) || !strings.Contains(body, `"username":"alex"`) {
 		t.Fatalf("me: %d %s", resp.StatusCode, body)
 	}
+	// next never leaves the site.
+	for _, bad := range []string{"https://evil.example/", "//evil.example/", "/\\evil.example"} {
+		r := post(t, client(t), ts.URL+"/login", url.Values{"username": {"alex"}, "password": {"popcorn-alex"}, "next": {bad}})
+		if r.Header.Get("Location") != "/" {
+			t.Fatalf("next %q -> %s", bad, r.Header.Get("Location"))
+		}
+	}
 
-	// Logout, then the login form (not setup) is shown; setup can't be replayed.
 	post(t, c, ts.URL+"/logout", nil)
 	if r, _ := get(t, c, ts.URL+"/api/me"); r.StatusCode != 401 {
 		t.Fatal("logout did not end session")
 	}
-	_, body = get(t, c, ts.URL+"/login/1")
-	if !strings.Contains(body, `value="login"`) || !strings.Contains(body, "Sätt nytt lösenord") {
-		t.Fatal("second visit should show login form with reset link")
+	// The old picker and the no-verification reset are gone.
+	for _, p := range []string{"/login/1", "/login/1?reset=1"} {
+		if r, _ := get(t, c, ts.URL+p); r.StatusCode != http.StatusNotFound {
+			t.Fatalf("GET %s: %d", p, r.StatusCode)
+		}
 	}
-	if r := post(t, c, ts.URL+"/login/1", url.Values{"action": {"setup"}, "password": {"hijack-1"}, "confirm": {"hijack-1"}}); r.StatusCode != 401 {
-		t.Fatalf("setup replay must be treated as login and fail, got %d", r.StatusCode)
+	if r := post(t, c, ts.URL+"/login/1", url.Values{"action": {"reset"}, "password": {"ny-popcorn"}, "confirm": {"ny-popcorn"}}); r.StatusCode != http.StatusNotFound {
+		t.Fatalf("self reset must be gone: %d", r.StatusCode)
 	}
-	if r := post(t, c, ts.URL+"/login/1", url.Values{"action": {"login"}, "password": {"popcorn-1"}}); r.StatusCode != http.StatusSeeOther {
-		t.Fatalf("login failed: %d", r.StatusCode)
+	if r := post(t, c, ts.URL+"/login", url.Values{"username": {"alex"}, "password": {"ny-popcorn"}}); r.StatusCode != http.StatusUnauthorized {
+		t.Fatal("password changed without verification")
 	}
+}
 
-	// Reset from another browser: no verification, old session ends.
-	c2 := client(t)
-	if r := post(t, c2, ts.URL+"/login/1", url.Values{"action": {"reset"}, "password": {"ny-popcorn"}, "confirm": {"ny-popcorn"}}); r.StatusCode != http.StatusSeeOther {
-		t.Fatalf("reset failed: %d", r.StatusCode)
+func TestLoginRateLimited(t *testing.T) {
+	ts := newTestServer(t)
+	login(t, ts, "1")
+	c := client(t)
+	for i := 0; i < loginLimit; i++ {
+		post(t, c, ts.URL+"/login", url.Values{"username": {"alex"}, "password": {"fel"}})
 	}
-	if r, _ := get(t, c, ts.URL+"/api/me"); r.StatusCode != 401 {
-		t.Fatal("reset should end other sessions")
+	if r := post(t, c, ts.URL+"/login", url.Values{"username": {"alex"}, "password": {"popcorn-alex"}}); r.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("want 429 after %d failures, got %d", loginLimit, r.StatusCode)
 	}
-	if r, _ := get(t, c2, ts.URL+"/api/me"); r.StatusCode != 200 {
-		t.Fatal("reset should log in")
+}
+
+func TestChangePassword(t *testing.T) {
+	ts := newTestServer(t)
+	a := login(t, ts, "1")
+	other := login(t, ts, "1")
+	form := func(cur, pw, confirm string) url.Values {
+		return url.Values{"current": {cur}, "password": {pw}, "confirm": {confirm}}
+	}
+	if r := post(t, a, ts.URL+"/installningar/losenord", form("fel", "nytt-lösen-1", "nytt-lösen-1")); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("wrong current: %d", r.StatusCode)
+	}
+	if r := post(t, a, ts.URL+"/installningar/losenord", form("popcorn-alex", "nytt-lösen-1", "annat")); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("mismatch: %d", r.StatusCode)
+	}
+	if r := post(t, a, ts.URL+"/installningar/losenord", form("popcorn-alex", "nytt-lösen-1", "nytt-lösen-1")); r.StatusCode != http.StatusOK {
+		t.Fatalf("change: %d", r.StatusCode)
+	}
+	if r, _ := get(t, a, ts.URL+"/api/me"); r.StatusCode != 200 {
+		t.Fatal("this session stays")
+	}
+	if r, _ := get(t, other, ts.URL+"/api/me"); r.StatusCode != 401 {
+		t.Fatal("other sessions end")
+	}
+	if r := post(t, client(t), ts.URL+"/login", url.Values{"username": {"alex"}, "password": {"nytt-lösen-1"}}); r.StatusCode != http.StatusSeeOther {
+		t.Fatal("new password works")
 	}
 }
 
 func TestCrossOriginPostRejected(t *testing.T) {
 	ts := newTestServer(t)
-	req, _ := http.NewRequest("POST", ts.URL+"/login/1", strings.NewReader("action=setup&password=popcorn-1&confirm=popcorn-1"))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Origin", "https://evil.example")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("want 403, got %d", resp.StatusCode)
+	for _, p := range []string{"/login", "/registrera", "/inbjudan/x", "/logout"} {
+		req, _ := http.NewRequest("POST", ts.URL+p, strings.NewReader("username=alex&password=popcorn-1"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", "https://evil.example")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("%s: want 403, got %d", p, resp.StatusCode)
+		}
 	}
 }
 
 func TestSettingsPage(t *testing.T) {
 	ts := newTestServer(t)
 	url := ts.URL + "/installningar"
-	if r, _ := get(t, client(t), url); r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/login" {
+	if r, _ := get(t, client(t), url); r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/login?next=%2Finstallningar" {
 		t.Fatalf("settings should redirect to login, got %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
 	c := login(t, ts, "1")
@@ -198,7 +262,8 @@ func TestSettingsPage(t *testing.T) {
 	if r.StatusCode != http.StatusOK {
 		t.Fatalf("settings page: %d", r.StatusCode)
 	}
-	for _, want := range []string{`href="/installningar" aria-label="Inställningar"`, `value="Alexander"`, "/static/installningar.js"} {
+	for _, want := range []string{`href="/installningar" aria-label="Inställningar"`, `value="Alexander"`, "/static/installningar.js",
+		"<strong>alex</strong>", `action="/installningar/losenord"`, `name="current"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("settings page missing %q", want)
 		}
@@ -238,7 +303,6 @@ func TestUpdateDisplayName(t *testing.T) {
 		{"too long", `{"name":"` + strings.Repeat("🍿", 31) + `"}`, http.StatusBadRequest},
 		{"control character", `{"name":"Al\u0085ex"}`, http.StatusBadRequest},
 		{"leading control character", `{"name":"\tAlex"}`, http.StatusBadRequest},
-		{"duplicate", `{"name":" mALIn "}`, http.StatusConflict},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			status, body := put(t, c, ts.URL, tc.body)
@@ -263,7 +327,7 @@ func TestUpdateDisplayName(t *testing.T) {
 
 	name := strings.Repeat("🍿", 30)
 	status, body = put(t, c, ts.URL, `{"name":" `+name+` "}`)
-	if status != http.StatusOK || body != `{"id":1,"name":"`+name+`","slot":1}`+"\n" {
+	if status != http.StatusOK || body != `{"id":1,"name":"`+name+`","username":"alex"}`+"\n" {
 		t.Fatalf("rename response: %d %s", status, body)
 	}
 	if r, me := get(t, c, ts.URL+"/api/me"); r.StatusCode != http.StatusOK || me != body {

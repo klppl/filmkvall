@@ -26,11 +26,11 @@ func newAdminTestApp(t *testing.T, cfg config.Config) (*httptest.Server, *Server
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
+	if cfg.Signup == "" {
+		cfg.Signup = config.SignupOpen // so login() can register players
+	}
 	s, err := New(cfg, d)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Auth.EnsureUsers(t.Context(), "Alexander", "Malin"); err != nil {
 		t.Fatal(err)
 	}
 	ts := httptest.NewServer(s.Handler())
@@ -38,13 +38,13 @@ func newAdminTestApp(t *testing.T, cfg config.Config) (*httptest.Server, *Server
 	return ts, s
 }
 
-func adminForm(username, password string) url.Values {
+func adminLoginForm(username, password string) url.Values {
 	return url.Values{"username": {username}, "password": {password}}
 }
 
 func loginAdmin(t *testing.T, ts *httptest.Server, c *http.Client) *http.Cookie {
 	t.Helper()
-	r := post(t, c, ts.URL+"/admin/login", adminForm(testAdminUser, testAdminPass))
+	r := post(t, c, ts.URL+"/admin/login", adminLoginForm(testAdminUser, testAdminPass))
 	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/admin" {
 		t.Fatalf("admin login: %d %q", r.StatusCode, r.Header.Get("Location"))
 	}
@@ -89,6 +89,7 @@ func TestAdminSessionIsolationAndLogout(t *testing.T) {
 	t.Setenv("ADMIN_USERNAME", testAdminUser)
 	t.Setenv("ADMIN_PASSWORD", testAdminPass)
 	t.Setenv("COOKIE_SECURE", "false")
+	t.Setenv("SIGNUP", "open")
 	ts, s := newAdminTestApp(t, config.Load())
 	a := login(t, ts, "1")
 	if r, _ := get(t, a, ts.URL+"/admin"); r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/admin/login" {
@@ -103,7 +104,7 @@ func TestAdminSessionIsolationAndLogout(t *testing.T) {
 		!strings.Contains(body, `action="/admin/login"`) || strings.Contains(body, testAdminUser) {
 		t.Fatalf("admin login form: %d %s", r.StatusCode, body)
 	}
-	for _, form := range []url.Values{adminForm("wrong", testAdminPass), adminForm(testAdminUser, "wrong")} {
+	for _, form := range []url.Values{adminLoginForm("wrong", testAdminPass), adminLoginForm(testAdminUser, "wrong")} {
 		r := post(t, admin, ts.URL+"/admin/login", form)
 		if r.StatusCode != http.StatusUnauthorized || len(r.Cookies()) != 0 {
 			t.Fatalf("wrong credentials: %d", r.StatusCode)
@@ -171,7 +172,7 @@ func TestAdminOriginAndExpiry(t *testing.T) {
 		AdminUsername: testAdminUser, AdminPassword: testAdminPass, CookieSecure: true,
 	})
 	h := ts.Config.Handler
-	form := adminForm(testAdminUser, testAdminPass).Encode()
+	form := adminLoginForm(testAdminUser, testAdminPass).Encode()
 	request := func(path, origin string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("POST", "http://filmkvall.example"+path, strings.NewReader(form))
 		req.Header.Set("Origin", origin)

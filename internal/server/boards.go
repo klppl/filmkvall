@@ -126,6 +126,11 @@ type boardCard struct {
 	Date     string `json:"-"`
 	Size     int    `json:"size"`
 	Rules    string `json:"rules"`
+	Waiting  bool   `json:"waiting"`
+	Partner  string `json:"partner,omitempty"` // display name, once joined
+	// PartnerUser is the partner's username: only shown to board members.
+	PartnerUser string      `json:"-"`
+	Invite      *inviteView `json:"-"` // creator only, never in the API
 }
 
 var svMonths = [...]string{"jan.", "feb.", "mars", "apr.", "maj", "juni", "juli", "aug.", "sep.", "okt.", "nov.", "dec."}
@@ -138,8 +143,10 @@ func svDate(s string) string {
 	return strconv.Itoa(t.Day()) + " " + svMonths[t.Month()-1] + " " + strconv.Itoa(t.Year())
 }
 
-func (s *Server) boardCards(ctx context.Context, uid int64) ([]boardCard, error) {
-	list, err := s.Game.Boards(ctx, uid)
+// boardCards lists the caller's boards. With withInvite the creator's
+// invite panel is filled in (HTML page only; the JSON API never has tokens).
+func (s *Server) boardCards(r *http.Request, uid int64, withInvite bool) ([]boardCard, error) {
+	list, err := s.Game.Boards(r.Context(), uid)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +154,15 @@ func (s *Server) boardCards(ctx context.Context, uid int64) ([]boardCard, error)
 	for _, b := range list {
 		c := boardCard{ID: b.ID, Name: b.Name, Phase: string(b.Phase), Status: b.Status(), Revealed: b.Revealed,
 			Total: b.Total, Locked: b.Locked, Done: b.Done(), Created: b.CreatedAt, Date: svDate(b.CreatedAt),
-			Size: b.Size, Rules: b.RulesText()}
+			Size: b.Size, Rules: b.RulesText(), Waiting: b.Waiting(), Partner: b.PartnerName()}
+		if b.Partner != nil {
+			c.PartnerUser = b.Partner.Username
+		}
+		if withInvite {
+			if c.Invite, err = s.inviteView(r, b.Board, "/brader"); err != nil {
+				return nil, err
+			}
+		}
 		switch {
 		case c.Done:
 			c.Chip = "chip-sage"
@@ -252,13 +267,13 @@ func parseCreateForm(r *http.Request) (createForm, game.Rules, error) {
 
 func (s *Server) renderBoards(w http.ResponseWriter, r *http.Request, status int, msg string, form createForm) {
 	u, _ := UserFrom(r.Context())
-	cards, err := s.boardCards(r.Context(), u.ID)
+	cards, err := s.boardCards(r, u.ID, true)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	s.render(w, status, "brader", map[string]any{"User": u, "Active": "brader", "Title": pageTitles["brader"],
-		"BodyClass": "page-brader", "Boards": cards, "Error": msg, "Form": form})
+		"BodyClass": "page-brader", "Boards": cards, "Error": msg, "Form": form, "InviteJS": true})
 }
 
 func (s *Server) handleBoards(w http.ResponseWriter, r *http.Request) {
@@ -291,7 +306,7 @@ func (s *Server) handleBoardCreate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAPIBoards(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
-	cards, err := s.boardCards(r.Context(), u.ID)
+	cards, err := s.boardCards(r, u.ID, false)
 	if err != nil {
 		handleErr(w, err)
 		return

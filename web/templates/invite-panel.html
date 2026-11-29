@@ -1,0 +1,23 @@
+{{/* The creator's invite panel for a board waiting for its partner. Data: inviteView. */}}
+{{define "invite-panel"}}
+<div class="invite-panel">
+  {{if .URL}}
+  <img class="invite-qr" src="/b/{{.BoardID}}/inbjudan.svg" width="168" height="168" alt="QR-kod med inbjudningslänken">
+  <div class="invite-body">
+    <p class="invite-text">Skicka länken eller låt din motspelare skanna koden. Den fungerar en gång.</p>
+    <div class="invite-link">
+      <input class="input" type="text" value="{{.URL}}" readonly aria-label="Inbjudningslänk" data-invite-url>
+      <button type="button" class="btn-ghost" data-copy>Kopiera</button>
+    </div>
+  {{else}}
+  <div class="invite-body">
+    <p class="invite-text">Inbjudan är återkallad. Skapa en ny länk för att bjuda in någon.</p>
+  {{end}}
+    <form method="post" action="/b/{{.BoardID}}/inbjudan" class="btn-row">
+      <input type="hidden" name="back" value="{{.Back}}">
+      <button type="submit" name="action" value="ny" class="btn-quiet">Skapa ny länk</button>
+      {{if .URL}}<button type="submit" name="action" value="aterkalla" class="btn-quiet">Återkalla</button>{{end}}
+    </form>
+  </div>
+</div>
+{{end}}
