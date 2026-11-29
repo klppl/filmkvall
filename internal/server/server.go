@@ -88,7 +88,11 @@ func New(cfg config.Config, db *sql.DB) (*Server, error) {
 	}
 	s.assetV = staticVersion()
 	methodTmpl := "templates/method-" + cfg.AuthMode + ".html"
-	for _, p := range []string{"login", "registrera", "inbjudan", "brader", "samla", "avstamning", "bradet", "bubblare", "sedda", "installningar", "om"} {
+	pages := []string{"login", "registrera", "inbjudan", "brader", "samla", "avstamning", "bradet", "bubblare", "sedda", "installningar", "om"}
+	if pp, ok := m.(pageProvider); ok {
+		pages = append(pages, pp.Pages()...)
+	}
+	for _, p := range pages {
 		t, err := template.New("layout").Funcs(funcs).ParseFS(web.Templates, "templates/layout.html",
 			"templates/invite-panel.html", methodTmpl, "templates/"+p+".html")
 		if err != nil {
@@ -177,7 +181,7 @@ func (s *Server) Handler() http.Handler {
 		root.Handle(path, admin)
 	}
 	root.Handle("/", s.withUser(sameOrigin(mux, nil)))
-	return root
+	return s.withBase(root)
 }
 
 type ctxKey struct{}

@@ -7,6 +7,7 @@
 <section class="note admin-notice" role="status" aria-labelledby="admin-notice">
   <h2 class="h3" id="admin-notice">{{.Title}}</h2>
   <p>{{.Text}}</p>
+  {{if .QR}}<img class="invite-qr" src="{{.QR}}" width="168" height="168" alt="QR-kod med länken">{{end}}
   {{if .Secret}}<div class="invite-link"><input class="input secret" type="text" value="{{.Secret}}" readonly aria-label="Visas bara nu" data-invite-url><button type="button" class="btn-ghost" data-copy>Kopiera</button></div>{{end}}
 </section>
 {{end}}

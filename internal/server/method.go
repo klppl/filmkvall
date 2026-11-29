@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"html/template"
 	"net/http"
 
 	"filmkvall/internal/auth"
@@ -82,6 +83,14 @@ type AdminNotice struct {
 	Title  string
 	Text   string
 	Secret string
+	QR     template.URL // optional data: URL of a QR code for Secret
+}
+
+// pageProvider is optionally implemented by a Method that needs whole pages
+// of its own (e.g. a login-link landing page). Each name is parsed like the
+// built-in pages from web/templates/<name>.html.
+type pageProvider interface {
+	Pages() []string
 }
 
 // methods maps AUTH_MODE values to constructors. Phase-2 methods register

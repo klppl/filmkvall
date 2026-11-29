@@ -20,3 +20,15 @@
     input.addEventListener("focus", () => input.select());
   }
 })();
+
+// The login-link save page: "Fortsätt" only once "Jag har sparat länken" is ticked.
+(function () {
+  "use strict";
+  const form = document.querySelector("[data-saved-form]");
+  if (!form) return;
+  const box = form.elements.namedItem("saved");
+  const btn = form.querySelector("button[type=submit]");
+  const sync = () => { btn.disabled = !box.checked; };
+  box.addEventListener("change", sync);
+  sync();
+})();

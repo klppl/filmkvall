@@ -1,0 +1,34 @@
+{{/* AUTH_MODE=link. Every login method defines these four blocks. */}}
+
+{{define "method-login"}}
+<p class="note link-explain">Du loggar in med din <strong>personliga inloggningslänk</strong>, den du sparade när kontot skapades. Öppna den, så är du inne.</p>
+<label class="field">
+  <span>Eller klistra in din länk</span>
+  <input type="url" name="link" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://…/in/…">
+</label>
+<button type="submit" class="btn">Logga in</button>
+<p class="hint">Tappat bort länken? Be administratören om en ny.</p>
+{{end}}
+
+{{define "method-signup"}}
+<p class="hint">Du får inget lösenord. I stället får du en personlig inloggningslänk som du måste spara – den visas bara en gång.</p>
+{{end}}
+
+{{define "method-settings"}}
+<section class="note settings-card" aria-labelledby="link-heading">
+  <h2 class="h2" id="link-heading">Inloggningslänk</h2>
+  <p class="settings-account">Du loggar in med din personliga länk. Den kan inte visas igen, men du kan skapa en ny om den gamla har kommit bort eller hamnat fel.</p>
+  <form class="form" method="post" action="/installningar/lank">
+    <label class="check">
+      <input type="checkbox" name="confirm" value="1" required>
+      <span>Den gamla länken slutar fungera direkt och jag loggas ut på mina andra enheter.</span>
+    </label>
+    {{if .LinkError}}<p class="settings-message settings-error" role="alert">{{.LinkError}}</p>{{end}}
+    <button type="submit" class="btn-ghost">Skapa ny inloggningslänk</button>
+  </form>
+</section>
+{{end}}
+
+{{define "method-admin-create"}}
+<p class="hint">En personlig inloggningslänk skapas och visas en gång.</p>
+{{end}}

@@ -43,6 +43,9 @@ func TestUnimplementedAuthModeRefusesToStart(t *testing.T) {
 	}
 	defer d.Close()
 	for _, mode := range []string{config.AuthMagicLink, config.AuthLink} {
+		if methods[mode] != nil {
+			continue // implemented by now
+		}
 		_, err := New(config.Config{AuthMode: mode}, d)
 		if err == nil || err.Error() != "AUTH_MODE="+mode+" is not implemented yet" {
 			t.Fatalf("%s: %v", mode, err)

@@ -1,0 +1,26 @@
+{{define "content"}}
+<section class="auth link-save">
+  <p class="eyebrow">{{.App}} · {{.Name}}</p>
+  <h1 class="auth-title">{{.Heading}}</h1>
+  <div class="alert link-warning" role="alert">
+    <strong>Spara den här länken – den är ditt enda sätt att logga in.</strong>
+    Vi kan inte visa den igen. Lägg den som bokmärke, i din lösenordshanterare eller på hemskärmen.
+  </div>
+  <div class="link-panel">
+    <img class="invite-qr" src="{{.QR}}" width="168" height="168" alt="QR-kod med din inloggningslänk">
+    <p class="invite-text">Skanna koden med mobilen för att logga in där också.</p>
+  </div>
+  <div class="invite-link">
+    <input class="input" type="text" value="{{.URL}}" readonly aria-label="Din inloggningslänk" data-invite-url>
+    <button type="button" class="btn-ghost" data-copy>Kopiera</button>
+  </div>
+  <form method="post" action="/inloggningslank/sparad" class="form" data-saved-form>
+    <input type="hidden" name="next" value="{{.Next}}">
+    <label class="check">
+      <input type="checkbox" name="saved" value="1" required>
+      <span>Jag har sparat länken</span>
+    </label>
+    <button type="submit" class="btn">Fortsätt</button>
+  </form>
+</section>
+{{end}}

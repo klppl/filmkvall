@@ -1,8 +1,11 @@
 package server
 
 import (
+	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strings"
@@ -23,6 +26,34 @@ func (s *Server) publicBase(r *http.Request) string {
 		scheme = "https"
 	}
 	return scheme + "://" + r.Host
+}
+
+type baseKey struct{}
+
+// withBase puts the public base URL into the request context, for code that
+// builds links without the request (e.g. a Method's AdminReset).
+func (s *Server) withBase(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), baseKey{}, s.publicBase(r))))
+	})
+}
+
+// baseFrom returns the public base URL withBase stored, or PUBLIC_URL.
+func (s *Server) baseFrom(ctx context.Context) string {
+	if b, ok := ctx.Value(baseKey{}).(string); ok {
+		return b
+	}
+	return s.Cfg.PublicURL
+}
+
+// qrDataURL encodes text as a QR code SVG in a data: URL, for showing a
+// one-time secret link without an endpoint that could serve it again.
+func qrDataURL(text string) (template.URL, error) {
+	code, err := qr.Encode(text, qr.M)
+	if err != nil {
+		return "", err
+	}
+	return template.URL("data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(qrSVG(code)))), nil
 }
 
 // inviteView is the creator's invite panel for a board waiting for its

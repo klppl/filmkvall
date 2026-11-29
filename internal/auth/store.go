@@ -269,11 +269,16 @@ func newSessionToken() (string, error) {
 
 // CreateSession starts a session and returns the raw cookie token.
 func (s *Store) CreateSession(ctx context.Context, userID int64) (string, time.Time, error) {
+	return s.CreateSessionTTL(ctx, userID, SessionTTL)
+}
+
+// CreateSessionTTL is CreateSession with a chosen lifetime.
+func (s *Store) CreateSessionTTL(ctx context.Context, userID int64, ttl time.Duration) (string, time.Time, error) {
 	tok, err := newSessionToken()
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	exp := s.Now().UTC().Add(SessionTTL)
+	exp := s.Now().UTC().Add(ttl)
 	_, err = s.DB.ExecContext(ctx, `INSERT INTO sessions(token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
 		hashToken(tok), userID, s.now(), exp.Format(timeFmt))
 	if err != nil {

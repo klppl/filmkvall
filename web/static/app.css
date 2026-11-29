@@ -534,3 +534,9 @@ svg.dice path:nth-child(2) { stroke-width: 3; }
 .admin-form select.input { min-height: 52px; }
 .admin-action { margin: 0; }
 .admin-codes { margin-top: 16px; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; color: var(--cream-2); line-height: 1.45; cursor: pointer; }
+.check input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--foil); }
+.link-explain { margin: 0; font-size: 15px; line-height: 1.5; }
+.link-save .link-warning { margin-top: 20px; line-height: 1.5; }
+.link-save .link-warning strong { display: block; margin-bottom: 4px; color: #ffd6c9; }
+.link-panel { display: flex; gap: 16px; align-items: center; margin: 22px 0 14px; }

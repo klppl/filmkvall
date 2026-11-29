@@ -64,11 +64,18 @@ Var och en skapar ett konto på `/registrera`. Med `SIGNUP=invite` behövs en re
 | `MDBLIST_API_KEY` | – | valfri, för betyg, från mdblist.com |
 | `PUBLIC_URL` | – | adressen appen nås på, för inbjudningslänkar och QR-koder |
 | `SIGNUP` | `invite` | `invite`: kod eller brädinbjudan, `open`: alla, `closed`: bara admin skapar konton |
-| `AUTH_MODE` | `password` | inloggning: användarnamn och lösenord |
+| `AUTH_MODE` | `password` | hur man loggar in, se nedan |
 | `COOKIE_SECURE` | `false` | `true` bakom HTTPS |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | aktiverar `/admin`: konton, återställning och registreringskoder |
 | `DATA_DIR` | `/data` | databas och affischer |
 | `PORT` | `8080` | |
+
+Inloggning (`AUTH_MODE`):
+
+- `password`: användarnamn och lösenord. Passar en egen installation.
+- `link`: varje konto får en hemlig personlig länk (`/in/…`) som loggar in. Ingen e-post, inget lösenord.
+  Länken visas en gång och måste sparas. Tappad länk eller konton från `password`: admin återställer och får en ny länk.
+- `magiclink`: inloggning via e-post.
 
 ## Utveckling
 

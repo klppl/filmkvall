@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"filmkvall/internal/auth"
 	"filmkvall/internal/config"
@@ -80,11 +81,17 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 // startSession logs the browser in as uid, ending any session it already had.
 // Login methods call it once the credential checks out.
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, uid int64) error {
+	return s.startSessionTTL(w, r, uid, auth.SessionTTL)
+}
+
+// startSessionTTL is startSession with a chosen lifetime (e.g. "kom ihåg
+// den här enheten").
+func (s *Server) startSessionTTL(w http.ResponseWriter, r *http.Request, uid int64, ttl time.Duration) error {
 	ctx := r.Context()
 	if c, err := r.Cookie(CookieName); err == nil {
 		_ = s.Auth.DeleteSession(ctx, c.Value)
 	}
-	tok, exp, err := s.Auth.CreateSession(ctx, uid)
+	tok, exp, err := s.Auth.CreateSessionTTL(ctx, uid, ttl)
 	if err != nil {
 		return err
 	}
