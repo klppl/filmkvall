@@ -85,21 +85,24 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, uid int64)
 }
 
 // startSessionTTL is startSession with a chosen lifetime (e.g. "kom ihåg
-// den här enheten").
+// den här enheten"). setSessionCookie ends any session the browser had.
 func (s *Server) startSessionTTL(w http.ResponseWriter, r *http.Request, uid int64, ttl time.Duration) error {
-	ctx := r.Context()
-	if c, err := r.Cookie(CookieName); err == nil {
-		_ = s.Auth.DeleteSession(ctx, c.Value)
-	}
-	tok, exp, err := s.Auth.CreateSessionTTL(ctx, uid, ttl)
+	tok, exp, err := s.Auth.CreateSessionTTL(r.Context(), uid, ttl)
 	if err != nil {
 		return err
+	}
+	s.setSessionCookie(w, r, tok, exp)
+	return nil
+}
+
+func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, tok string, exp time.Time) {
+	if c, err := r.Cookie(CookieName); err == nil {
+		_ = s.Auth.DeleteSession(r.Context(), c.Value)
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: CookieName, Value: tok, Path: "/", Expires: exp,
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.Cfg.CookieSecure || r.TLS != nil,
 	})
-	return nil
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -116,8 +119,8 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 // signupForm is /registrera's state. Invite is a board invite token from
 // /inbjudan; with SIGNUP=invite it replaces the sign-up code.
 type signupForm struct {
-	Username, Name, Code, Invite string
-	Board                        *game.InviteInfo
+	Username, Name, Code, Invite, Email string
+	Board                               *game.InviteInfo
 }
 
 func (s *Server) renderSignup(w http.ResponseWriter, r *http.Request, status int, msg string, f signupForm) {
@@ -125,6 +128,7 @@ func (s *Server) renderSignup(w http.ResponseWriter, r *http.Request, status int
 		"Title": "Skapa konto", "BodyClass": "is-auth", "Error": msg, "Form": f,
 		"NeedCode": s.Cfg.Signup == config.SignupInvite && f.Board == nil,
 		"MinLen":   auth.MinPasswordLen, "MaxName": auth.MaxDisplayName,
+		"Method": s.method.Name(),
 	})
 }
 
@@ -171,7 +175,7 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	f := signupForm{Username: r.PostFormValue("username"), Name: r.PostFormValue("name"),
-		Code: r.PostFormValue("code"), Invite: r.PostFormValue("invite")}
+		Code: r.PostFormValue("code"), Invite: r.PostFormValue("invite"), Email: r.PostFormValue("email")}
 	info, inviteOK := s.signupInvite(ctx, f.Invite)
 	if inviteOK {
 		f.Board = info
@@ -230,6 +234,8 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, auth.ErrUsernameTaken):
 		s.renderSignup(w, r, http.StatusConflict, "Användarnamnet är upptaget. Välj ett annat.", f)
+	case errors.Is(err, auth.ErrEmailTaken):
+		s.renderSignup(w, r, http.StatusConflict, "Kontot kunde inte skapas med den mejladressen. Prova att logga in eller välj en annan adress.", f)
 	case errors.Is(err, auth.ErrBadCode):
 		s.renderSignup(w, r, http.StatusBadRequest, "Registreringskoden gäller inte. Den kan vara använd, återkallad eller för gammal.", f)
 	case errors.Is(err, game.ErrInviteInvalid):
@@ -311,6 +317,10 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, status i
 }
 
 func (s *Server) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
+	if m, ok := s.method.(*magicLinkMethod); ok {
+		m.settings(w, r, http.StatusOK, "", "")
+		return
+	}
 	s.renderSettings(w, r, http.StatusOK, nil)
 }
 

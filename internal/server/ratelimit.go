@@ -77,6 +77,20 @@ func (l *limiter) reset(r *http.Request) {
 	delete(l.hits, clientIP(r))
 }
 
+// take counts an attempt only if there is room in the window. The check
+// and increment are atomic so parallel requests share the same budget.
+func (l *limiter) take(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e := l.entry(key, l.now())
+	if e.n >= l.limit {
+		return false
+	}
+	e.n++
+	l.hits[key] = e
+	return true
+}
+
 // Limits per IP. Login counts failures; registration counts every attempt;
 // invites count unknown/used tokens and every accept.
 const (

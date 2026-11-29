@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,6 +21,8 @@ type Config struct {
 	AuthMode      string // password | magiclink | link (AUTH_MODE)
 	Signup        string // invite | open | closed (SIGNUP)
 	PublicURL     string // e.g. https://film.example.se, no trailing slash
+	ResendAPIKey  string
+	MailFrom      string
 	AdminUsername string
 	AdminPassword string
 	CookieSecure  bool
@@ -28,6 +31,7 @@ type Config struct {
 	TMDBBaseURL    string
 	TMDBImageURL   string
 	MDBListBaseURL string
+	ResendBaseURL  string
 }
 
 // Load reads configuration from the environment, applying defaults.
@@ -40,6 +44,8 @@ func Load() Config {
 		AuthMode:      strings.ToLower(env("AUTH_MODE", AuthPassword)),
 		Signup:        strings.ToLower(env("SIGNUP", SignupInvite)),
 		PublicURL:     strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
+		ResendAPIKey:  os.Getenv("RESEND_API_KEY"),
+		MailFrom:      os.Getenv("MAIL_FROM"),
 		AdminUsername: os.Getenv("ADMIN_USERNAME"),
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
 		CookieSecure:  os.Getenv("COOKIE_SECURE") == "true",
@@ -47,6 +53,7 @@ func Load() Config {
 		TMDBBaseURL:    os.Getenv("TMDB_BASE_URL"),
 		TMDBImageURL:   os.Getenv("TMDB_IMAGE_URL"),
 		MDBListBaseURL: os.Getenv("MDBLIST_BASE_URL"),
+		ResendBaseURL:  os.Getenv("RESEND_BASE_URL"),
 	}
 }
 
@@ -79,6 +86,22 @@ func (c Config) Validate() error {
 	}
 	if c.PublicURL != "" && !strings.HasPrefix(c.PublicURL, "http://") && !strings.HasPrefix(c.PublicURL, "https://") {
 		return fmt.Errorf("PUBLIC_URL must start with http:// or https://")
+	}
+	if c.AuthMode == AuthMagicLink {
+		for _, setting := range []struct{ name, value string }{
+			{"RESEND_API_KEY", c.ResendAPIKey},
+			{"MAIL_FROM", c.MailFrom},
+			{"PUBLIC_URL", c.PublicURL},
+		} {
+			if strings.TrimSpace(setting.value) == "" {
+				return fmt.Errorf("%s is required with AUTH_MODE=magiclink", setting.name)
+			}
+		}
+		u, err := url.Parse(c.PublicURL)
+		if err != nil || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" ||
+			strings.Trim(u.Path, "/") != "" {
+			return fmt.Errorf("PUBLIC_URL must be an absolute HTTP(S) origin with AUTH_MODE=magiclink")
+		}
 	}
 	return nil
 }

@@ -62,9 +62,11 @@ Var och en skapar ett konto på `/registrera`. Med `SIGNUP=invite` behövs en re
 |---|---|---|
 | `TMDB_API_KEY` | – | krävs, från themoviedb.org |
 | `MDBLIST_API_KEY` | – | valfri, för betyg, från mdblist.com |
-| `PUBLIC_URL` | – | adressen appen nås på, för inbjudningslänkar och QR-koder |
+| `PUBLIC_URL` | – | publik adress för länkar och QR-koder, krävs med `magiclink` |
 | `SIGNUP` | `invite` | `invite`: kod eller brädinbjudan, `open`: alla, `closed`: bara admin skapar konton |
 | `AUTH_MODE` | `password` | hur man loggar in, se nedan |
+| `RESEND_API_KEY` | – | krävs med `magiclink` |
+| `MAIL_FROM` | – | verifierad avsändare hos Resend, krävs med `magiclink` |
 | `COOKIE_SECURE` | `false` | `true` bakom HTTPS |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | – | aktiverar `/admin`: konton, återställning och registreringskoder |
 | `DATA_DIR` | `/data` | databas och affischer |
@@ -75,7 +77,7 @@ Inloggning (`AUTH_MODE`):
 - `password`: användarnamn och lösenord. Passar en egen installation.
 - `link`: varje konto får en hemlig personlig länk (`/in/…`) som loggar in. Ingen e-post, inget lösenord.
   Länken visas en gång och måste sparas. Tappad länk eller konton från `password`: admin återställer och får en ny länk.
-- `magiclink`: inloggning via e-post.
+- `magiclink`: man anger sin e-post och får en engångslänk via Resend. Kräver `RESEND_API_KEY`, `MAIL_FROM` och `PUBLIC_URL`.
 
 ## Utveckling
 

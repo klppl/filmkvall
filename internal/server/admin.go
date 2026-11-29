@@ -246,7 +246,7 @@ func (s *Server) handleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
 	if !adminForm(w, r) {
 		return
 	}
-	form := map[string]string{"username": r.PostForm.Get("username"), "name": r.PostForm.Get("name")}
+	form := map[string]string{"username": r.PostForm.Get("username"), "name": r.PostForm.Get("name"), "email": r.PostForm.Get("email")}
 	username, err := auth.NormalizeUsername(form["username"])
 	if err != nil {
 		s.renderAdmin(w, http.StatusBadRequest, nil, "Användarnamnet ska vara 3–32 tecken: a–z, 0–9, punkt, understreck eller bindestreck.", form)
@@ -268,6 +268,10 @@ func (s *Server) handleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
 	u, err := s.createAccount(r.Context(), username, name, cred, nil)
 	if errors.Is(err, auth.ErrUsernameTaken) {
 		s.renderAdmin(w, http.StatusConflict, nil, "Användarnamnet är upptaget.", form)
+		return
+	}
+	if errors.Is(err, auth.ErrEmailTaken) {
+		s.renderAdmin(w, http.StatusConflict, nil, "Mejladressen används redan av ett annat konto.", form)
 		return
 	}
 	if err != nil {
@@ -299,7 +303,23 @@ func (s *Server) handleAdminReset(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	n, err := s.method.AdminReset(r.Context(), u)
+	var n AdminNotice
+	if m, ok := s.method.(*magicLinkMethod); ok {
+		if !adminForm(w, r) {
+			return
+		}
+		n, err = m.adminReset(r.Context(), u, strings.TrimSpace(r.PostForm.Get("email")))
+	} else {
+		n, err = s.method.AdminReset(r.Context(), u)
+	}
+	switch {
+	case errors.Is(err, auth.ErrInvalidEmail):
+		s.renderAdmin(w, http.StatusBadRequest, nil, "Ange en giltig mejladress.", nil)
+		return
+	case errors.Is(err, auth.ErrEmailTaken):
+		s.renderAdmin(w, http.StatusConflict, nil, "Mejladressen används redan av ett annat konto.", nil)
+		return
+	}
 	if err != nil {
 		serverError(w, err)
 		return

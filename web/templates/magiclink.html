@@ -1,0 +1,14 @@
+{{define "content"}}
+<section class="auth">
+  <p class="eyebrow">{{.App}}</p>
+  <h1 class="auth-title">{{.Title}}</h1>
+  {{if .Action}}
+  <form method="post" action="{{.Action}}" class="form">
+    <button type="submit" class="btn">{{.Title}}</button>
+  </form>
+  {{else}}
+  <p class="lede">{{.Message}}</p>
+  <p class="auth-alt"><a href="/login">Till inloggningen</a></p>
+  {{end}}
+</section>
+{{end}}

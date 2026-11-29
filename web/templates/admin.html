@@ -112,6 +112,12 @@
         <div><dt>Medlem i antal bräden</dt><dd>{{.Boards}}</dd></div>
       </dl>
       <form method="post" action="/admin/konton/{{.ID}}/aterstall" class="admin-action">
+        {{if eq $.Method "magiclink"}}
+        <label class="field">
+          <span>Ny mejladress <span class="muted">· valfritt</span></span>
+          <input type="email" name="email" maxlength="254" autocomplete="off">
+        </label>
+        {{end}}
         <button type="submit" class="btn-quiet">Återställ</button>
       </form>
     </article>
