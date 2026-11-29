@@ -45,7 +45,43 @@ The name is a placeholder: change `AppName` in `internal/config/config.go`.
 
 The app starts without keys. Search then shows a clear error message.
 
-## Run with Docker Compose (server)
+## Run the prebuilt image (server)
+
+A multi-arch image (`linux/amd64`, `linux/arm64`) is published to GitHub
+Container Registry as `ghcr.io/klppl/filmkvall`. The package is private, so log
+in once on the server with a GitHub token that has `read:packages`:
+
+```sh
+docker login ghcr.io -u <github-user>
+```
+
+Save this as `docker-compose.yml` next to a `.env` (see `.env.example`), then
+run `docker compose up -d`. It works as a Dockge stack too:
+
+```yaml
+services:
+  filmkvall:
+    image: ghcr.io/klppl/filmkvall:latest
+    container_name: filmkvall
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      TMDB_API_KEY: ${TMDB_API_KEY}          # required for search
+      MDBLIST_API_KEY: ${MDBLIST_API_KEY:-}  # optional, ratings
+      USER1_NAME: Alexander
+      USER2_NAME: Malin
+      COOKIE_SECURE: "false"                 # "true" behind an HTTPS proxy
+    volumes:
+      - filmkvall-data:/data
+
+volumes:
+  filmkvall-data:
+```
+
+To update: `docker compose pull && docker compose up -d`.
+
+## Build and run with Docker Compose (from source)
 
 ```sh
 cp .env.example .env        # fill in TMDB_API_KEY (and MDBLIST_API_KEY)
