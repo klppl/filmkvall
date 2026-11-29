@@ -7,8 +7,9 @@
 web
 
 ## Users
-- **Primary (landing page):** people who find Filmkväll on GitHub or via someone's instance and are considering running it themselves (self-hosters with a homelab, Docker/Dockge, a TMDB key). They need to understand the idea and what running it takes.
-- **Players:** couples and friend groups who use an instance for movie nights. They arrive invited (board invite link or QR) or log in to an existing account.
+- **Primary (landing page):** non-technical people who will actually play: someone invited by a partner or friend (often via a link or QR code on their phone), or someone who heard about it and wants to try it on an instance. They need to understand the ritual in seconds, feel "I want this for our movie nights", and know exactly what to do next (create an account, accept an invite, or log in). No jargon: no Docker, TMDB keys, SQLite or self-hosting talk on the main page.
+- **Returning players:** want to log in quickly.
+- **Self-hosters (secondary):** find the GitHub link in the footer; the README covers running it.
 
 ## Product Purpose
 Ends the "40 minutes of scrolling" problem on movie night. Each person secretly ranks films they want to see; the app reconciles two lists into a scratch board (default 50 films); on movie night you scratch a tile and that's the film. Success: a decision in seconds that both people trust, because every film on the board was wanted by at least one of them.
