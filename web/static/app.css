@@ -826,7 +826,7 @@ body.is-landing .page { max-width: none; padding: 0; }
   .dl-rows li img { width: 24px; }
   .dl-note { font-size: 13px; }
   .lp-stamp { font-size: 18px; padding: 7px 11px 6px; }
-  .dd-scene { max-width: none; }
+  .dd-scene { max-width: none; --cw: 17cqw; }
   .dd-result { text-align: left; font-size: 14px; }
   .demo-board { --cw: min(62vw, 300px, 36svh); gap: 10px; }
   .db-grid { width: min(100%, calc((88svh - 330px) * .83)); gap: 6px; }
@@ -838,7 +838,7 @@ body.is-landing .page { max-width: none; padding: 0; }
   .dr-scores { flex-wrap: nowrap; gap: 12px; }
   .dr-score b { font-size: clamp(34px, 9.5vw, 48px); }
   .ticket-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
-  .lp-hero { min-height: calc(100svh - 72px); padding-top: 8px; align-content: start; }
+  .lp-hero { min-height: 0; padding: 8px 0 clamp(44px, 9svh, 72px); align-content: start; }
   .ticket-close { grid-template-columns: minmax(0, 1fr); }
   .close-stub { border-radius: 0 0 22px 22px; border: 1px solid var(--ink-4); border-top: 0; transform: rotate(-1deg) translate(4px, 6px); transform-origin: 0 0; }
   .close-fields { grid-template-columns: repeat(3, 1fr); }
@@ -856,6 +856,9 @@ body.is-landing .page { max-width: none; padding: 0; }
   .ticket-actions { display: grid; grid-template-columns: 1fr; }
   .ticket-actions .lp-btn { width: 100%; }
   .ticket-hook { margin: 14px 0 22px; }
+  /* Phones: two printed fields are enough; "Gratis" is already said above. */
+  .ticket-hero .ticket-fields { margin-top: 22px; }
+  .ticket-hero .ticket-fields > div:nth-child(n+3) { display: none; }
   .lp-sticky { display: block; position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); min-height: 64px;
     background: rgba(13,11,9,.92); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-top: 1px solid var(--ink-3);
     transform: translateY(110%); transition: transform .3s var(--ease-out); }
@@ -886,9 +889,11 @@ body.is-landing .page { max-width: none; padding: 0; }
 .lp-roll:not(.is-rolling) .roll-skip { display: none; }
 
 /* Keyboard route past the roll to the live scratch card. */
-.roll-skip { position: absolute; z-index: 30; left: 50%; top: 12px; transform: translate(-50%, -200%); padding: 12px 18px; border-radius: 999px; background: var(--foil-grad); color: #1a140c; font-weight: 600; text-decoration: none; box-shadow: 0 10px 24px -8px #000; }
-.roll-skip:focus, .roll-skip:focus-visible { transform: translate(-50%, 0); outline-color: var(--cream); }
-.lp-roll.is-rolling .roll-skip:focus { position: fixed; }
+/* Hidden (not just moved) until it has keyboard focus, so a tap on a phone never shows it. */
+.roll-skip { position: absolute; z-index: 30; left: 50%; top: 12px; transform: translateX(-50%); padding: 12px 18px; border-radius: 999px; background: var(--foil-grad); color: #1a140c; font-weight: 600; text-decoration: none; box-shadow: 0 10px 24px -8px #000;
+  clip-path: inset(50%); opacity: 0; pointer-events: none; white-space: nowrap; }
+.roll-skip:focus-visible { clip-path: none; opacity: 1; pointer-events: auto; outline-color: var(--cream); }
+.lp-roll.is-rolling .roll-skip:focus-visible { position: fixed; }
 .stub:focus { outline: none; }
 .stub:focus-visible { outline: 2px solid var(--foil-hi); outline-offset: -4px; }
 
@@ -898,4 +903,8 @@ body.is-landing .page { max-width: none; padding: 0; }
   .ds-card.is-done::after { display: none; }
   .ds-card.is-done .ds-stamp, .demo-board.is-revealed .ds-facts { animation: none; opacity: 1; }
   .lp-sticky { transition: none; }
+}
+@media (max-width: 380px) {
+  .ticket-face h1 { font-size: clamp(42px, 13vw, 52px); }
+  .ticket-hook { font-size: 16px; }
 }
