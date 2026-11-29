@@ -8,8 +8,8 @@
 <meta name="referrer" content="same-origin">
 <title>{{if .Title}}{{.Title}} · {{end}}{{.App}}</title>
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
-<link rel="preload" href="/static/fonts/BigShoulders.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="/static/app.css">
+<link rel="preload" href="/static/fonts/BigShoulders.ttf?v=1" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/static/app.css?v={{.V}}">
 </head>
 <body class="{{.BodyClass}}">
 <a class="skip" href="#main">Hoppa till innehållet</a>
@@ -48,9 +48,9 @@
 {{end}}
 <div class="toasts" role="status" aria-live="polite"></div>
 {{if .Script}}
-<script src="/static/icons.js" defer></script>
-<script src="/static/app.js" defer></script>
-<script src="/static/{{.Script}}.js" defer></script>
+<script src="/static/icons.js?v={{.V}}" defer></script>
+<script src="/static/app.js?v={{.V}}" defer></script>
+<script src="/static/{{.Script}}.js?v={{.V}}" defer></script>
 {{end}}
 </body>
 </html>{{end}}

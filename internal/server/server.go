@@ -3,7 +3,9 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"html/template"
 	"io/fs"
@@ -34,6 +36,7 @@ type Server struct {
 	Movies *movies.Service
 	Game   *game.Service
 	pages  map[string]*template.Template
+	assetV string // cache-busting version of embedded static files
 }
 
 // New builds a Server and parses templates.
@@ -57,6 +60,7 @@ func New(cfg config.Config, db *sql.DB) (*Server, error) {
 			return strings.ToUpper(string(r))
 		},
 	}
+	s.assetV = staticVersion()
 	for _, p := range []string{"pick", "login", "samla", "avstamning", "bradet", "bubblare", "sedda"} {
 		t, err := template.New("layout").Funcs(funcs).ParseFS(web.Templates, "templates/layout.html", "templates/"+p+".html")
 		if err != nil {
@@ -73,7 +77,7 @@ func (s *Server) Handler() http.Handler {
 	static, _ := fs.Sub(web.Static, "static")
 	staticH := http.StripPrefix("/static/", http.FileServerFS(static))
 	mux.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "public, max-age=3600")
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		staticH.ServeHTTP(w, r)
 	}))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
@@ -170,6 +174,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func (s *Server) render(w http.ResponseWriter, status int, page string, data map[string]any) {
 	data["App"] = config.AppName
+	data["V"] = s.assetV
 	if _, ok := data["Phase"]; !ok {
 		if st, err := s.Game.State(context.Background()); err == nil {
 			data["Phase"] = string(st.Phase)
@@ -184,3 +189,17 @@ func (s *Server) render(w http.ResponseWriter, status int, page string, data map
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// staticVersion hashes the embedded static files so URLs change per build.
+func staticVersion() string {
+	h := sha256.New()
+	fs.WalkDir(web.Static, ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			b, _ := web.Static.ReadFile(p)
+			h.Write([]byte(p))
+			h.Write(b)
+		}
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil))[:10]
+}

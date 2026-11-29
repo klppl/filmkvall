@@ -529,3 +529,37 @@ func TestSwapEmptyPool(t *testing.T) {
 }
 
 var _ = sql.ErrNoRows
+
+func TestSeenRatingsPrivateUntilBoth(t *testing.T) {
+	f := boardFixture(t)
+	id, _ := f.s.RandomHidden(f.ctx)
+	hiddenFilm := int64(0)
+	f.s.DB.QueryRow(`SELECT tmdb_id FROM board_tiles WHERE id = ?`, id).Scan(&hiddenFilm)
+	if err := f.s.MarkSeen(f.ctx, f.a, hiddenFilm); !errors.Is(err, ErrNotWatched) {
+		t.Fatalf("hidden film marked seen: %v", err)
+	}
+	film, _ := f.s.Reveal(f.ctx, f.a, id)
+	if err := f.s.Rate(f.ctx, f.a, film, 8); !errors.Is(err, ErrNotSeen) {
+		t.Fatalf("rate before seen: %v", err)
+	}
+	if err := f.s.MarkSeen(f.ctx, f.b, film); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.Rate(f.ctx, f.a, film, 11); !errors.Is(err, ErrBadScore) {
+		t.Fatal("score range")
+	}
+	f.s.Rate(f.ctx, f.a, film, 8)
+	eb, _, _ := f.s.SeenStatus(f.ctx, f.b, film)
+	if eb.Theirs != 0 || eb.Both {
+		t.Fatalf("B must not see A's score yet: %+v", eb)
+	}
+	f.s.Rate(f.ctx, f.b, film, 6)
+	ea, _, _ := f.s.SeenStatus(f.ctx, f.a, film)
+	if !ea.Both || ea.Mine != 8 || ea.Theirs != 6 {
+		t.Fatalf("after both: %+v", ea)
+	}
+	list, _ := f.s.Seen(f.ctx, f.b)
+	if len(list) != 1 || list[0].Mine != 6 || list[0].Theirs != 8 {
+		t.Fatalf("seen list %+v", list)
+	}
+}

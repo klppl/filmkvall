@@ -1,5 +1,363 @@
 package server
 
-import "net/http"
+import (
+	"context"
+	"net/http"
 
-func (s *Server) boardRoutes(auth func(string, http.HandlerFunc)) {}
+	"filmkvall/internal/game"
+	"filmkvall/internal/movies"
+)
+
+const settingChosenBy = "show_chosen_by"
+
+func (s *Server) boardRoutes(auth func(string, http.HandlerFunc)) {
+	auth("GET /api/board", s.handleBoard)
+	auth("POST /api/board/random", s.handleBoardRandom)
+	auth("POST /api/board/tiles/{id}/reveal", s.handleReveal)
+	auth("GET /api/board/tiles/{id}", s.handleTile)
+	auth("POST /api/board/tiles/{id}/swap", s.handleSwap)
+	auth("GET /api/tonight", s.handleTonight)
+	auth("GET /api/pool", s.handlePool)
+	auth("POST /api/pool", s.handlePoolAdd)
+	auth("GET /api/history", s.handleHistory)
+	auth("PUT /api/settings", s.handleSettings)
+	auth("GET /api/seen", s.handleSeen)
+	auth("POST /api/seen", s.handleSeenAdd)
+	auth("PUT /api/seen/{id}/rating", s.handleRate)
+}
+
+// tileJSON is the ONLY shape a tile has on the wire. For hidden tiles it
+// carries an opaque id, the tile number and the genre icon — never the film.
+type tileJSON struct {
+	ID       string     `json:"id"`
+	N        int        `json:"n"`
+	Icon     string     `json:"icon"`
+	Revealed bool       `json:"revealed"`
+	Film     *movieCard `json:"film,omitempty"`
+	Seen     bool       `json:"seen,omitempty"`
+}
+
+type tonightJSON struct {
+	movieCard
+	Source string `json:"source"`
+	At     string `json:"at"`
+}
+
+func (s *Server) tonight(ctx context.Context) *tonightJSON {
+	t, ok, err := s.Game.Tonight(ctx)
+	if err != nil || !ok {
+		return nil
+	}
+	c := s.cardOf(ctx, t.TMDBID)
+	if c == nil {
+		return nil
+	}
+	return &tonightJSON{movieCard: *c, Source: t.Source, At: t.At}
+}
+
+func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	tiles, err := s.Game.Tiles(ctx)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	ids := make([]int64, 0, len(tiles))
+	for _, t := range tiles {
+		ids = append(ids, t.TMDBID)
+	}
+	ms, err := movies.GetMany(ctx, s.DB, ids)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	seen := map[int64]bool{}
+	if list, err := s.Game.Seen(ctx, 0); err == nil {
+		for _, e := range list {
+			seen[e.TMDBID] = true
+		}
+	}
+	out := make([]tileJSON, 0, len(tiles))
+	for _, t := range tiles {
+		m := ms[t.TMDBID]
+		tj := tileJSON{ID: t.ID, N: t.Position + 1, Icon: m.Icon(), Revealed: t.Revealed}
+		if t.Revealed {
+			c := card(m)
+			tj.Film = &c
+			tj.Seen = seen[t.TMDBID]
+		}
+		out = append(out, tj)
+	}
+	pool, _ := s.Game.Pool(ctx)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"tiles": out, "tonight": s.tonight(ctx), "pool_count": len(pool),
+		"show_chosen_by": s.Game.Setting(ctx, settingChosenBy, true),
+	})
+}
+
+func (s *Server) handleBoardRandom(w http.ResponseWriter, r *http.Request) {
+	id, err := s.Game.RandomHidden(r.Context())
+	if err != nil {
+		if err == game.ErrNotFound {
+			apiError(w, http.StatusConflict, "Alla brickor är redan skrapade.")
+			return
+		}
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"tile_id": id})
+}
+
+func (s *Server) handleReveal(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	film, err := s.Game.Reveal(r.Context(), u.ID, r.PathValue("id"))
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	m, err := movies.Get(r.Context(), s.DB, film)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	c := card(m)
+	writeJSON(w, http.StatusOK, map[string]any{"tile_id": r.PathValue("id"), "film": c,
+		"poster_large": movies.PosterURL("w780", m.PosterPath)})
+}
+
+type fullJSON struct {
+	movieDetail
+	TileID   string `json:"tile_id,omitempty"`
+	ChosenBy string `json:"chosen_by,omitempty"`
+	Seen     *struct {
+		Mine   int  `json:"mine"`
+		Theirs int  `json:"theirs"`
+		Both   bool `json:"both"`
+	} `json:"seen"`
+	OtherName string `json:"other_name"`
+}
+
+func (s *Server) full(ctx context.Context, uid int64, slot int, tmdbID int64) (fullJSON, error) {
+	m, err := s.Movies.Full(ctx, tmdbID)
+	if err != nil {
+		return fullJSON{}, err
+	}
+	f := fullJSON{movieDetail: detail(m), OtherName: s.otherName(ctx, slot)}
+	if s.Game.Setting(ctx, settingChosenBy, true) {
+		f.ChosenBy = s.chosenByText(ctx, tmdbID)
+	}
+	if e, ok, err := s.Game.SeenStatus(ctx, uid, tmdbID); err == nil && ok {
+		f.Seen = &struct {
+			Mine   int  `json:"mine"`
+			Theirs int  `json:"theirs"`
+			Both   bool `json:"both"`
+		}{e.Mine, e.Theirs, e.Both}
+	}
+	return f, nil
+}
+
+func (s *Server) chosenByText(ctx context.Context, tmdbID int64) string {
+	mask := game.ChosenBy(ctx, s.DB, tmdbID)
+	if mask == 3 {
+		return "båda"
+	}
+	users, _ := s.Auth.Users(ctx)
+	for _, u := range users {
+		if mask == 1<<(u.Slot-1) {
+			return u.Name
+		}
+	}
+	return ""
+}
+
+func (s *Server) handleTile(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	film, err := s.Game.RevealedFilm(r.Context(), r.PathValue("id"))
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	f, err := s.full(r.Context(), u.ID, u.Slot, film)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	f.TileID = r.PathValue("id")
+	writeJSON(w, http.StatusOK, f)
+}
+
+func (s *Server) handleSwap(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	var b struct {
+		TMDBID int64 `json:"tmdb_id"`
+	}
+	if r.ContentLength != 0 {
+		if err := decode(r, &b); err != nil {
+			apiError(w, http.StatusBadRequest, "Ogiltig förfrågan.")
+			return
+		}
+	}
+	y, err := s.Game.Swap(r.Context(), u.ID, r.PathValue("id"), b.TMDBID)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	f, err := s.full(r.Context(), u.ID, u.Slot, y)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tonight": f})
+}
+
+func (s *Server) handleTonight(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	t, ok, err := s.Game.Tonight(r.Context())
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	if !ok {
+		writeJSON(w, http.StatusOK, map[string]any{"tonight": nil})
+		return
+	}
+	f, err := s.full(r.Context(), u.ID, u.Slot, t.TMDBID)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	if t.Source == "bubblare" {
+		f.ChosenBy = ""
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tonight": f, "source": t.Source, "at": t.At})
+}
+
+func (s *Server) handlePool(w http.ResponseWriter, r *http.Request) {
+	ids, err := s.Game.Pool(r.Context())
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	cs, err := s.cards(r.Context(), ids)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": cs})
+}
+
+func (s *Server) handlePoolAdd(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	var b idBody
+	if err := decode(r, &b); err != nil || b.TMDBID <= 0 {
+		apiError(w, http.StatusBadRequest, "Ogiltig film.")
+		return
+	}
+	if _, err := s.Movies.Ensure(r.Context(), b.TMDBID); err != nil {
+		handleErr(w, err)
+		return
+	}
+	if err := s.Game.AddBubblare(r.Context(), u.ID, b.TMDBID); err != nil {
+		handleErr(w, err)
+		return
+	}
+	s.handlePool(w, r)
+}
+
+func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	sw, err := s.Game.Swaps(ctx)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	users, _ := s.Auth.Users(ctx)
+	names := map[int64]string{}
+	for _, u := range users {
+		names[u.ID] = u.Name
+	}
+	type entry struct {
+		Rejected *movieCard `json:"rejected"`
+		Chosen   *movieCard `json:"chosen"`
+		By       string     `json:"by"`
+		At       string     `json:"at"`
+	}
+	out := []entry{}
+	for _, e := range sw {
+		out = append(out, entry{Rejected: s.cardOf(ctx, e.Rejected), Chosen: s.cardOf(ctx, e.Chosen), By: names[e.UserID], At: e.At})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"swaps": out})
+}
+
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		ShowChosenBy *bool `json:"show_chosen_by"`
+	}
+	if err := decode(r, &b); err != nil {
+		apiError(w, http.StatusBadRequest, "Ogiltig inställning.")
+		return
+	}
+	if b.ShowChosenBy != nil {
+		if err := s.Game.SetSetting(r.Context(), settingChosenBy, *b.ShowChosenBy); err != nil {
+			handleErr(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"show_chosen_by": s.Game.Setting(r.Context(), settingChosenBy, true)})
+}
+
+func (s *Server) handleSeen(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	ctx := r.Context()
+	list, err := s.Game.Seen(ctx, u.ID)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	type entry struct {
+		movieCard
+		SeenAt string `json:"seen_at"`
+		Mine   int    `json:"mine"`
+		Theirs int    `json:"theirs"`
+		Both   bool   `json:"both"`
+	}
+	out := []entry{}
+	for _, e := range list {
+		c := s.cardOf(ctx, e.TMDBID)
+		if c == nil {
+			continue
+		}
+		out = append(out, entry{movieCard: *c, SeenAt: e.SeenAt, Mine: e.Mine, Theirs: e.Theirs, Both: e.Both})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "other_name": s.otherName(ctx, u.Slot)})
+}
+
+func (s *Server) handleSeenAdd(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	var b idBody
+	if err := decode(r, &b); err != nil || b.TMDBID <= 0 {
+		apiError(w, http.StatusBadRequest, "Ogiltig film.")
+		return
+	}
+	if err := s.Game.MarkSeen(r.Context(), u.ID, b.TMDBID); err != nil {
+		handleErr(w, err)
+		return
+	}
+	s.handleSeen(w, r)
+}
+
+func (s *Server) handleRate(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	var b struct {
+		Score int `json:"score"`
+	}
+	if err := decode(r, &b); err != nil {
+		apiError(w, http.StatusBadRequest, "Ogiltigt betyg.")
+		return
+	}
+	if err := s.Game.Rate(r.Context(), u.ID, pathID(r, "id"), b.Score); err != nil {
+		handleErr(w, err)
+		return
+	}
+	s.handleSeen(w, r)
+}
