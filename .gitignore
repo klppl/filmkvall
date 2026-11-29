@@ -1,0 +1,5 @@
+/data/
+/filmkvall
+*.db
+*.db-*
+.env

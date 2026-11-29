@@ -1,0 +1,148 @@
+package server
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"filmkvall/internal/config"
+	"filmkvall/internal/db"
+)
+
+func newTestServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	d, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	s, err := New(config.Config{User1Name: "Alexander", User2Name: "Malin"}, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Auth.EnsureUsers(context.Background(), "Alexander", "Malin"); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s.Handler())
+	t.Cleanup(ts.Close)
+	return ts
+}
+
+func client(t *testing.T) *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func post(t *testing.T, c *http.Client, u string, v url.Values) *http.Response {
+	t.Helper()
+	resp, err := c.PostForm(u, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp
+}
+
+func get(t *testing.T, c *http.Client, u string) (*http.Response, string) {
+	t.Helper()
+	resp, err := c.Get(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	return resp, string(b)
+}
+
+func TestUnauthenticated(t *testing.T) {
+	ts := newTestServer(t)
+	c := client(t)
+	if r, _ := get(t, c, ts.URL+"/"); r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/login" {
+		t.Fatalf("home should redirect to login, got %d", r.StatusCode)
+	}
+	if r, _ := get(t, c, ts.URL+"/api/me"); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("api should 401, got %d", r.StatusCode)
+	}
+	r, body := get(t, c, ts.URL+"/login")
+	if r.StatusCode != 200 || !strings.Contains(body, "Alexander") || !strings.Contains(body, "Malin") {
+		t.Fatalf("picker missing users: %d", r.StatusCode)
+	}
+}
+
+func TestSetupLoginResetFlow(t *testing.T) {
+	ts := newTestServer(t)
+	c := client(t)
+
+	_, body := get(t, c, ts.URL+"/login/1")
+	if !strings.Contains(body, `value="setup"`) {
+		t.Fatal("first visit should show setup form")
+	}
+	if r := post(t, c, ts.URL+"/login/1", url.Values{"action": {"setup"}, "password": {"popcorn-1"}, "confirm": {"nope"}}); r.StatusCode != 400 {
+		t.Fatalf("mismatch should 400, got %d", r.StatusCode)
+	}
+	r := post(t, c, ts.URL+"/login/1", url.Values{"action": {"setup"}, "password": {"popcorn-1"}, "confirm": {"popcorn-1"}})
+	if r.StatusCode != http.StatusSeeOther {
+		t.Fatalf("setup should redirect, got %d", r.StatusCode)
+	}
+	var sc *http.Cookie
+	for _, ck := range r.Cookies() {
+		if ck.Name == CookieName {
+			sc = ck
+		}
+	}
+	if sc == nil || !sc.HttpOnly || sc.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("bad session cookie: %+v", sc)
+	}
+	resp, body := get(t, c, ts.URL+"/api/me")
+	if resp.StatusCode != 200 || !strings.Contains(body, `"name":"Alexander"`) {
+		t.Fatalf("me: %d %s", resp.StatusCode, body)
+	}
+
+	// Logout, then the login form (not setup) is shown; setup can't be replayed.
+	post(t, c, ts.URL+"/logout", nil)
+	if r, _ := get(t, c, ts.URL+"/api/me"); r.StatusCode != 401 {
+		t.Fatal("logout did not end session")
+	}
+	_, body = get(t, c, ts.URL+"/login/1")
+	if !strings.Contains(body, `value="login"`) || !strings.Contains(body, "Sätt nytt lösenord") {
+		t.Fatal("second visit should show login form with reset link")
+	}
+	if r := post(t, c, ts.URL+"/login/1", url.Values{"action": {"setup"}, "password": {"hijack-1"}, "confirm": {"hijack-1"}}); r.StatusCode != 401 {
+		t.Fatalf("setup replay must be treated as login and fail, got %d", r.StatusCode)
+	}
+	if r := post(t, c, ts.URL+"/login/1", url.Values{"action": {"login"}, "password": {"popcorn-1"}}); r.StatusCode != http.StatusSeeOther {
+		t.Fatalf("login failed: %d", r.StatusCode)
+	}
+
+	// Reset from another browser: no verification, old session ends.
+	c2 := client(t)
+	if r := post(t, c2, ts.URL+"/login/1", url.Values{"action": {"reset"}, "password": {"ny-popcorn"}, "confirm": {"ny-popcorn"}}); r.StatusCode != http.StatusSeeOther {
+		t.Fatalf("reset failed: %d", r.StatusCode)
+	}
+	if r, _ := get(t, c, ts.URL+"/api/me"); r.StatusCode != 401 {
+		t.Fatal("reset should end other sessions")
+	}
+	if r, _ := get(t, c2, ts.URL+"/api/me"); r.StatusCode != 200 {
+		t.Fatal("reset should log in")
+	}
+}
+
+func TestCrossOriginPostRejected(t *testing.T) {
+	ts := newTestServer(t)
+	req, _ := http.NewRequest("POST", ts.URL+"/login/1", strings.NewReader("action=setup&password=popcorn-1&confirm=popcorn-1"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "https://evil.example")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("want 403, got %d", resp.StatusCode)
+	}
+}

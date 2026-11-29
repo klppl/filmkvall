@@ -1,0 +1,29 @@
+{{define "layout"}}<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0b0a">
+<meta name="color-scheme" content="dark">
+<title>{{if .Title}}{{.Title}} · {{end}}{{.App}}</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="{{.BodyClass}}">
+{{if .User}}
+<header class="topbar">
+  <a class="wordmark" href="/">{{.App}}</a>
+  <form method="post" action="/logout" class="topbar-user">
+    <span class="who">{{.User.Name}}</span>
+    <button type="submit" class="btn-text">Logga ut</button>
+  </form>
+</header>
+{{end}}
+<main class="page">
+{{template "content" .}}
+</main>
+<footer class="footer">
+  <p>Filmdata från <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>. Den här appen använder TMDB:s API men är inte godkänd eller certifierad av TMDB.</p>
+</footer>
+</body>
+</html>{{end}}
