@@ -7,8 +7,9 @@ import (
 	"fmt"
 )
 
-func mainList(ctx context.Context, q queryer, board, uid int64) ([]int64, error) {
-	return int64s(ctx, q, `SELECT tmdb_id FROM list_items WHERE board_id = ? AND user_id = ? AND position < ? ORDER BY position`, board, uid, MainSize)
+// mainList is a user's top `main` films (main = board size / 2).
+func mainList(ctx context.Context, q queryer, board, uid int64, main int) ([]int64, error) {
+	return int64s(ctx, q, `SELECT tmdb_id FROM list_items WHERE board_id = ? AND user_id = ? AND position < ? ORDER BY position`, board, uid, main)
 }
 
 // startReconciliation fills the pot from both main lists and opens one slot
@@ -18,10 +19,14 @@ func (s *Service) startReconciliation(ctx context.Context, tx *sql.Tx, board int
 	if err != nil {
 		return err
 	}
+	st, err := getState(ctx, tx, board)
+	if err != nil {
+		return err
+	}
 	mask := map[int64]int{}
 	var order []int64
 	for i, uid := range ids {
-		main, err := mainList(ctx, tx, board, uid)
+		main, err := mainList(ctx, tx, board, uid, st.Main())
 		if err != nil {
 			return err
 		}
@@ -73,7 +78,7 @@ type ReconView struct {
 	Mine        map[int]int64 // my proposals for open slots
 	Submitted   bool          // whether I have submitted this round
 	Draws       []Draw        // all completed draws (public)
-	Candidates  []int64       // my own bubblare candidates (list beyond 25)
+	Candidates  []int64       // my own bubblare candidates (list beyond size/2)
 	MySlotIndex int           // 1 or 2, to label draws
 }
 
@@ -133,7 +138,7 @@ func (s *Service) Recon(ctx context.Context, board, uid int64) (ReconView, error
 		v.Draws = append(v.Draws, d)
 	}
 	rows.Close()
-	v.Candidates, err = int64s(ctx, s.DB, `SELECT tmdb_id FROM list_items WHERE board_id = ? AND user_id = ? AND position >= ? ORDER BY position`, board, uid, MainSize)
+	v.Candidates, err = int64s(ctx, s.DB, `SELECT tmdb_id FROM list_items WHERE board_id = ? AND user_id = ? AND position >= ? ORDER BY position`, board, uid, st.Main())
 	return v, err
 }
 
@@ -174,6 +179,9 @@ func (s *Service) checkProposable(ctx context.Context, tx *sql.Tx, board, uid in
 func (s *Service) Propose(ctx context.Context, board, uid int64, slot int, tmdbID int64) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
 		if err := s.checkProposable(ctx, tx, board, uid, slot); err != nil {
+			return err
+		}
+		if err := checkGenre(ctx, tx, board, tmdbID); err != nil {
 			return err
 		}
 		if p, err := inPot(ctx, tx, board, tmdbID); err != nil || p {
@@ -368,13 +376,17 @@ func (s *Service) finishReconciliation(ctx context.Context, tx *sql.Tx, board in
 	if err != nil {
 		return err
 	}
+	st, err := getState(ctx, tx, board)
+	if err != nil {
+		return err
+	}
 	for _, uid := range ids {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO bubblare(board_id, tmdb_id, source, added_by)
 			SELECT board_id, tmdb_id, 'candidate', user_id FROM list_items
 			WHERE board_id = ? AND user_id = ? AND position >= ?
 			AND tmdb_id NOT IN (SELECT tmdb_id FROM pot WHERE board_id = ?)
 			ORDER BY position
-			ON CONFLICT DO NOTHING`, board, uid, MainSize, board); err != nil {
+			ON CONFLICT DO NOTHING`, board, uid, st.Main(), board); err != nil {
 			return err
 		}
 	}
@@ -385,8 +397,8 @@ func (s *Service) finishReconciliation(ctx context.Context, tx *sql.Tx, board in
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM pot WHERE board_id = ?`, board).Scan(&n); err != nil {
 		return err
 	}
-	if n != BoardSize {
-		return fmt.Errorf("pot has %d films, want %d", n, BoardSize)
+	if n != st.Size {
+		return fmt.Errorf("pot has %d films, want %d", n, st.Size)
 	}
 	if err := s.buildBoard(ctx, tx, board); err != nil {
 		return err

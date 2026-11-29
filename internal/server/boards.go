@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"filmkvall/internal/game"
+	"filmkvall/internal/movies"
 )
 
 // boardPages are the pages that belong to one board, under /b/{board}/.
@@ -123,6 +124,8 @@ type boardCard struct {
 	Done     bool   `json:"done"`
 	Created  string `json:"created_at"`
 	Date     string `json:"-"`
+	Size     int    `json:"size"`
+	Rules    string `json:"rules"`
 }
 
 var svMonths = [...]string{"jan.", "feb.", "mars", "apr.", "maj", "juni", "juli", "aug.", "sep.", "okt.", "nov.", "dec."}
@@ -143,7 +146,8 @@ func (s *Server) boardCards(ctx context.Context, uid int64) ([]boardCard, error)
 	out := make([]boardCard, 0, len(list))
 	for _, b := range list {
 		c := boardCard{ID: b.ID, Name: b.Name, Phase: string(b.Phase), Status: b.Status(), Revealed: b.Revealed,
-			Total: b.Total, Locked: b.Locked, Done: b.Done(), Created: b.CreatedAt, Date: svDate(b.CreatedAt)}
+			Total: b.Total, Locked: b.Locked, Done: b.Done(), Created: b.CreatedAt, Date: svDate(b.CreatedAt),
+			Size: b.Size, Rules: b.RulesText()}
 		switch {
 		case c.Done:
 			c.Chip = "chip-sage"
@@ -160,7 +164,93 @@ func (s *Server) boardCards(ctx context.Context, uid int64) ([]boardCard, error)
 	return out, nil
 }
 
-func (s *Server) renderBoards(w http.ResponseWriter, r *http.Request, status int, msg, name string) {
+// quotaRows is how many quota rows the create form offers.
+const quotaRows = 4
+
+type genreOpt struct {
+	ID      int
+	Name    string
+	Checked bool
+}
+
+type quotaRow struct {
+	Genre int
+	Min   string
+}
+
+// createForm is the /brader create form, refilled after a validation error.
+type createForm struct {
+	Name    string
+	Size    string
+	Genres  []genreOpt
+	Quotas  []quotaRow
+	Open    bool // show "Fler regler" expanded
+	MaxName int
+	MinSize int
+	MaxSize int
+}
+
+func newCreateForm() createForm {
+	f := createForm{Size: strconv.Itoa(game.DefaultSize), MaxName: game.MaxBoardName, MinSize: game.MinSize, MaxSize: game.MaxSize}
+	for _, g := range movies.Genres {
+		f.Genres = append(f.Genres, genreOpt{ID: g.ID, Name: g.Name})
+	}
+	f.Quotas = make([]quotaRow, quotaRows)
+	return f
+}
+
+// parseCreateForm reads name, size, genre lock and quota rows. Shape errors
+// come back as game errors; the rules themselves are validated by the game.
+func parseCreateForm(r *http.Request) (createForm, game.Rules, error) {
+	f := newCreateForm()
+	f.Name = r.PostFormValue("name")
+	var rules game.Rules
+	var err error
+	if v := strings.TrimSpace(r.PostFormValue("size")); v != "" {
+		f.Size = v
+		if rules.Size, err = strconv.Atoi(v); err != nil || rules.Size == 0 {
+			err = game.ErrBoardSize
+		}
+	}
+	checked := map[int]bool{}
+	for _, v := range r.PostForm["genre"] {
+		g, perr := strconv.Atoi(v)
+		if perr != nil {
+			err = game.ErrBadGenre
+			continue
+		}
+		checked[g] = true
+		rules.Genres = append(rules.Genres, g)
+	}
+	for i := range f.Genres {
+		f.Genres[i].Checked = checked[f.Genres[i].ID]
+	}
+	qg, qm := r.PostForm["qg"], r.PostForm["qm"]
+	for i := 0; i < len(qg) && i < quotaRows; i++ {
+		g, _ := strconv.Atoi(qg[i])
+		min := ""
+		if i < len(qm) {
+			min = strings.TrimSpace(qm[i])
+		}
+		f.Quotas[i] = quotaRow{Genre: g, Min: min}
+		if g == 0 {
+			continue // empty row
+		}
+		n, perr := strconv.Atoi(min)
+		if perr != nil {
+			err = game.ErrBadQuota
+			continue
+		}
+		rules.Quotas = append(rules.Quotas, game.Quota{Genre: g, Min: n})
+	}
+	f.Open = len(rules.Genres) > 0
+	for _, q := range f.Quotas {
+		f.Open = f.Open || q.Genre != 0
+	}
+	return f, rules, err
+}
+
+func (s *Server) renderBoards(w http.ResponseWriter, r *http.Request, status int, msg string, form createForm) {
 	u, _ := UserFrom(r.Context())
 	cards, err := s.boardCards(r.Context(), u.ID)
 	if err != nil {
@@ -168,21 +258,28 @@ func (s *Server) renderBoards(w http.ResponseWriter, r *http.Request, status int
 		return
 	}
 	s.render(w, status, "brader", map[string]any{"User": u, "Active": "brader", "Title": pageTitles["brader"],
-		"BodyClass": "page-brader", "Boards": cards, "Error": msg, "Name": name, "MaxName": game.MaxBoardName})
+		"BodyClass": "page-brader", "Boards": cards, "Error": msg, "Form": form})
 }
 
 func (s *Server) handleBoards(w http.ResponseWriter, r *http.Request) {
-	s.renderBoards(w, r, http.StatusOK, "", "")
+	s.renderBoards(w, r, http.StatusOK, "", newCreateForm())
 }
 
 func (s *Server) handleBoardCreate(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
-	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
-	name := r.PostFormValue("name")
-	id, err := s.Game.CreateBoard(r.Context(), u.ID, name)
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ogiltigt formulär.", http.StatusBadRequest)
+		return
+	}
+	form, rules, err := parseCreateForm(r)
+	var id int64
+	if err == nil {
+		id, err = s.Game.CreateBoard(r.Context(), u.ID, form.Name, rules)
+	}
 	var ge *game.Error
 	if errors.As(err, &ge) {
-		s.renderBoards(w, r, ge.Status, ge.Msg, name)
+		s.renderBoards(w, r, ge.Status, ge.Msg, form)
 		return
 	}
 	if err != nil {

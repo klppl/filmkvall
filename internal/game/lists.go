@@ -38,10 +38,14 @@ func requireUnlocked(ctx context.Context, q queryer, board, uid int64) error {
 	return nil
 }
 
-// Add appends a cached movie to the user's list on a board.
+// Add appends a cached movie to the user's list on a board. The film must
+// fit the board's genre lock.
 func (s *Service) Add(ctx context.Context, board, uid, tmdbID int64) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
 		if err := requireUnlocked(ctx, tx, board, uid); err != nil {
+			return err
+		}
+		if err := checkGenre(ctx, tx, board, tmdbID); err != nil {
 			return err
 		}
 		if dup, err := exists(ctx, tx, `SELECT 1 FROM list_items WHERE board_id = ? AND user_id = ? AND tmdb_id = ?`, board, uid, tmdbID); err != nil || dup {
@@ -118,7 +122,8 @@ func (s *Service) Reorder(ctx context.Context, board, uid int64, order []int64) 
 	})
 }
 
-// Lock finalises the user's list (needs at least MainSize films). When the
+// Lock finalises the user's list. It needs at least size/2 films, and the
+// main list (the top size/2) must meet the board's genre quotas. When the
 // last member locks, reconciliation starts in the same transaction.
 func (s *Service) Lock(ctx context.Context, board, uid int64) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
@@ -136,8 +141,15 @@ func (s *Service) Lock(ctx context.Context, board, uid int64) error {
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM list_items WHERE board_id = ? AND user_id = ?`, board, uid).Scan(&n); err != nil {
 			return err
 		}
-		if n < MainSize {
-			return ErrTooFew
+		if n < st.Main() {
+			return errorf(ErrTooFew, "Du behöver minst %d filmer för att låsa listan.", st.Main())
+		}
+		qs, err := quotaProgress(ctx, tx, board, uid)
+		if err != nil {
+			return err
+		}
+		if err := quotaError(qs); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE board_members SET locked_at = ? WHERE board_id = ? AND user_id = ?`, s.now(), board, uid); err != nil {
 			return err

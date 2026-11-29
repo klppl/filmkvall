@@ -79,9 +79,29 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"board": map[string]any{"id": bd.ID, "name": bd.Name},
-		"phase": st.Phase, "round": st.Round, "slots": st.Slots,
+		"phase": st.Phase, "round": st.Round, "slots": st.Slots, "size": st.Size, "main_size": st.Main(),
 		"me": map[string]any{"name": u.Name, "slot": u.Slot, "locked": locked},
 	})
+}
+
+type quotaJSON struct {
+	Genre int    `json:"genre"`
+	Name  string `json:"name"`
+	Min   int    `json:"min"`
+	Have  int    `json:"have"`
+}
+
+// ensureFilm caches a film before it enters a board's lists or pool. On a
+// board with a genre lock or quotas it also makes sure genre data is there
+// (fetching TMDB details if needed), so the game layer never has to guess.
+func (s *Server) ensureFilm(ctx context.Context, id int64) error {
+	bd := boardFrom(ctx)
+	if len(bd.Genres) > 0 || len(bd.Quotas) > 0 {
+		_, err := s.Movies.EnsureGenres(ctx, id)
+		return err
+	}
+	_, err := s.Movies.Ensure(ctx, id)
+	return err
 }
 
 type listItem struct {
@@ -105,10 +125,20 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]listItem, len(cs))
 	for i, c := range cs {
-		items[i] = listItem{movieCard: c, Position: i, Main: i < game.MainSize}
+		items[i] = listItem{movieCard: c, Position: i, Main: i < bd.Main()}
 	}
 	locked, _ := s.Game.Locked(r.Context(), bd.ID, u.ID)
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "locked": locked, "main_size": game.MainSize})
+	// Quota meters describe only the caller's own main list.
+	qs, err := s.Game.QuotaProgress(r.Context(), bd.ID, u.ID)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	quotas := make([]quotaJSON, 0, len(qs))
+	for _, q := range qs {
+		quotas = append(quotas, quotaJSON{Genre: q.Genre, Name: q.Name, Min: q.Min, Have: q.Have})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "locked": locked, "main_size": bd.Main(), "quotas": quotas})
 }
 
 func (s *Server) handleListAdd(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +148,7 @@ func (s *Server) handleListAdd(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "Ogiltig film.")
 		return
 	}
-	if _, err := s.Movies.Ensure(r.Context(), b.TMDBID); err != nil {
+	if err := s.ensureFilm(r.Context(), b.TMDBID); err != nil {
 		handleErr(w, err)
 		return
 	}
@@ -217,7 +247,7 @@ func (s *Server) handleRecon(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"other_name": s.otherName(ctx, u.Slot),
-		"phase":      v.State.Phase, "round": v.State.Round, "slots": v.State.Slots,
+		"phase":      v.State.Phase, "round": v.State.Round, "slots": v.State.Slots, "size": v.State.Size,
 		"shared": shared, "open_slots": open, "mine": mine, "submitted": v.Submitted,
 		"draws": draws, "candidates": cands,
 	})
@@ -235,7 +265,7 @@ func (s *Server) handlePropose(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "Ogiltig film.")
 		return
 	}
-	if _, err := s.Movies.Ensure(r.Context(), b.TMDBID); err != nil {
+	if err := s.ensureFilm(r.Context(), b.TMDBID); err != nil {
 		handleErr(w, err)
 		return
 	}

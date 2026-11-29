@@ -6,11 +6,45 @@
 </section>
 
 <form method="post" action="/brader" class="board-new">
-  <label class="field">
-    <span>Nytt bräde</span>
-    <input type="text" name="name" value="{{.Name}}" required maxlength="{{.MaxName}}" placeholder="T.ex. Fredagsfilm" autocomplete="off">
-  </label>
-  <button type="submit" class="btn">Skapa bräde</button>
+  {{with .Form}}
+  <div class="board-new-row">
+    <label class="field board-new-name">
+      <span>Nytt bräde</span>
+      <input type="text" name="name" value="{{.Name}}" required maxlength="{{.MaxName}}" placeholder="T.ex. Fredagsfilm" autocomplete="off">
+    </label>
+    <label class="field board-new-size">
+      <span>Filmer</span>
+      <input type="number" name="size" value="{{.Size}}" min="{{.MinSize}}" max="{{.MaxSize}}" step="2" inputmode="numeric" required>
+    </label>
+    <button type="submit" class="btn">Skapa bräde</button>
+  </div>
+  <details class="board-rules"{{if .Open}} open{{end}}>
+    <summary>Fler regler</summary>
+    <fieldset class="rules-group">
+      <legend>Lås till genrer <span class="muted">· valfritt</span></legend>
+      <p class="hint">En film får vara med om den har minst en av genrerna.</p>
+      <div class="genre-chips">
+        {{range .Genres}}<label class="genre-chip"><input type="checkbox" name="genre" value="{{.ID}}"{{if .Checked}} checked{{end}}><span>{{.Name}}</span></label>{{end}}
+      </div>
+    </fieldset>
+    <fieldset class="rules-group">
+      <legend>Genrekrav <span class="muted">· valfritt</span></legend>
+      <p class="hint">Minst så många filmer i varje persons huvudlista. En film kan räknas för flera genrer.</p>
+      <div class="quota-rows">
+        {{$all := .Genres}}{{range $i, $q := .Quotas}}
+        <div class="quota-row">
+          <select name="qg" aria-label="Genre">
+            <option value="0">Välj genre</option>
+            {{range $all}}<option value="{{.ID}}"{{if eq .ID $q.Genre}} selected{{end}}>{{.Name}}</option>{{end}}
+          </select>
+          <span class="muted">minst</span>
+          <input type="number" name="qm" value="{{$q.Min}}" min="1" max="50" inputmode="numeric" aria-label="Minsta antal">
+        </div>
+        {{end}}
+      </div>
+    </fieldset>
+  </details>
+  {{end}}
 </form>
 {{if .Error}}<p class="alert" role="alert">{{.Error}}</p>{{end}}
 
@@ -24,6 +58,7 @@
     {{if eq .Phase "board"}}
     <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Revealed}}" aria-label="Skrapade brickor"><i style="width: {{.Pct}}%"></i></div>
     {{end}}
+    <p class="board-card-rules">{{.Rules}}</p>
     <p class="board-card-meta muted">
       Skapat {{.Date}}{{if eq .Phase "collect"}} · {{if .Locked}}Du har låst din lista{{else}}Din lista är inte låst{{end}}{{end}}
     </p>

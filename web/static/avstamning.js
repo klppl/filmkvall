@@ -28,7 +28,7 @@
       }
       if (r.draws.length) kids.push(drawsSection(animate));
       if (r.phase === "board") {
-        kids.push(h("section.note", h("strong", "Brädet är klart. "), "50 dolda filmer väntar.",
+        kids.push(h("section.note", h("strong", "Brädet är klart. "), (r.size || 50) + " dolda filmer väntar.",
           h("div", { style: "margin-top:14px" }, h("a.btn", { href: page("bradet") }, "Till skrapbrädet"))));
       }
       app.replaceChildren(...kids);

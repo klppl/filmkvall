@@ -53,7 +53,7 @@ func newFixture(t *testing.T) *fixture {
 	ub, _ := as.UserBySlot(ctx, 2)
 	s := New(d)
 	s.Rand = &seqRand{}
-	bd, err := s.CreateBoard(ctx, ua.ID, "Testbrädet")
+	bd, err := s.CreateBoard(ctx, ua.ID, "Testbrädet", Rules{})
 	if err != nil {
 		t.Fatal(err)
 	}

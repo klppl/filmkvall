@@ -251,6 +251,23 @@ func (s *Service) Ensure(ctx context.Context, id int64) (Movie, error) {
 	return Get(ctx, s.DB, id)
 }
 
+// EnsureGenres returns the movie with genre data, fetching details from TMDB
+// when the cached record has no genres and no details yet. A film that still
+// has no genres after that genuinely has none.
+func (s *Service) EnsureGenres(ctx context.Context, id int64) (Movie, error) {
+	m, err := s.Ensure(ctx, id)
+	if err != nil || len(m.GenreIDs) > 0 || m.DetailsAt != nil {
+		return m, err
+	}
+	if err := s.refreshDetails(ctx, id); err != nil {
+		if errors.Is(err, tmdb.ErrNotFound) {
+			return m, ErrNotFound
+		}
+		return m, err
+	}
+	return Get(ctx, s.DB, id)
+}
+
 // Full returns a movie with details and ratings, refreshing stale data.
 // Upstream failures are logged and the cached data is returned.
 func (s *Service) Full(ctx context.Context, id int64) (Movie, error) {

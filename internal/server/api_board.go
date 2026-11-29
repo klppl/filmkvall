@@ -94,7 +94,7 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 	}
 	pool, _ := s.Game.Pool(ctx, bd.ID)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"tiles": out, "tonight": s.tonight(ctx, bd.ID), "pool_count": len(pool),
+		"tiles": out, "size": bd.Size, "tonight": s.tonight(ctx, bd.ID), "pool_count": len(pool),
 		"show_chosen_by": s.Game.Setting(ctx, settingChosenBy, true),
 	})
 }
@@ -260,7 +260,7 @@ func (s *Server) handlePoolAdd(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "Ogiltig film.")
 		return
 	}
-	if _, err := s.Movies.Ensure(r.Context(), b.TMDBID); err != nil {
+	if err := s.ensureFilm(r.Context(), b.TMDBID); err != nil {
 		handleErr(w, err)
 		return
 	}

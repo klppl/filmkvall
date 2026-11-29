@@ -8,14 +8,16 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"fmt"
 	"math/big"
 	"time"
 )
 
 const (
-	MainSize  = 25
-	BoardSize = 50
-	MaxList   = 150
+	DefaultSize = 50 // films on a board; each main list is half
+	MinSize     = 10
+	MaxSize     = 100
+	MaxList     = 150
 )
 
 // Phase is a board's phase.
@@ -41,35 +43,51 @@ func (CryptoRand) Intn(n int) int {
 	return int(v.Int64())
 }
 
-// Error is a user-facing (Swedish) rule violation with an HTTP status.
+// Error is a user-facing (Swedish) rule violation with an HTTP status. Base,
+// when set, is the sentinel a more specific message belongs to, so
+// errors.Is(err, ErrTooFew) holds for "Du behöver minst 10 filmer ...".
 type Error struct {
 	Status int
 	Msg    string
+	Base   *Error
 }
 
 func (e *Error) Error() string { return e.Msg }
 
+func (e *Error) Unwrap() error {
+	if e.Base == nil {
+		return nil
+	}
+	return e.Base
+}
+
+func errorf(base *Error, format string, args ...any) *Error {
+	return &Error{Status: base.Status, Msg: fmt.Sprintf(format, args...), Base: base}
+}
+
 var (
-	ErrLocked      = &Error{409, "Listan är låst."}
-	ErrDuplicate   = &Error{409, "Filmen finns redan i din lista."}
-	ErrListFull    = &Error{409, "Listan är full."}
-	ErrTooFew      = &Error{409, "Du behöver minst 25 filmer för att låsa listan."}
-	ErrBadOrder    = &Error{400, "Ordningen stämmer inte med listan. Ladda om sidan."}
-	ErrWrongPhase  = &Error{409, "Det går inte just nu."}
-	ErrInPot       = &Error{409, "Den finns redan i potten."}
-	ErrOwnDup      = &Error{409, "Du har redan föreslagit den filmen."}
-	ErrSubmitted   = &Error{409, "Du har redan skickat in dina förslag."}
-	ErrIncomplete  = &Error{409, "Fyll alla platser först."}
-	ErrNoSlot      = &Error{404, "Platsen finns inte."}
-	ErrNotFound    = &Error{404, "Hittades inte."}
-	ErrHidden      = &Error{403, "Brickan är inte skrapad än."}
-	ErrNotRevealed = &Error{409, "Brickan måste vara skrapad först."}
-	ErrPoolEmpty   = &Error{409, "Det finns inga bubblare."}
-	ErrInPool      = &Error{409, "Den finns redan bland bubblarna."}
-	ErrOnBoard     = &Error{409, "Den finns redan på brädet."}
-	ErrNotSeen     = &Error{409, "Markera filmen som sedd först."}
-	ErrBadScore    = &Error{400, "Betyget ska vara 1–10."}
-	ErrNotWatched  = &Error{409, "Bara filmer från brädet eller kvällens film kan markeras som sedda."}
+	ErrLocked      = &Error{409, "Listan är låst.", nil}
+	ErrDuplicate   = &Error{409, "Filmen finns redan i din lista.", nil}
+	ErrListFull    = &Error{409, "Listan är full.", nil}
+	ErrTooFew      = &Error{409, "Du behöver fler filmer för att låsa listan.", nil}
+	ErrQuota       = &Error{409, "Din huvudlista uppfyller inte brädets genrekrav.", nil}
+	ErrGenre       = &Error{409, "Passar inte brädets tema.", nil}
+	ErrBadOrder    = &Error{400, "Ordningen stämmer inte med listan. Ladda om sidan.", nil}
+	ErrWrongPhase  = &Error{409, "Det går inte just nu.", nil}
+	ErrInPot       = &Error{409, "Den finns redan i potten.", nil}
+	ErrOwnDup      = &Error{409, "Du har redan föreslagit den filmen.", nil}
+	ErrSubmitted   = &Error{409, "Du har redan skickat in dina förslag.", nil}
+	ErrIncomplete  = &Error{409, "Fyll alla platser först.", nil}
+	ErrNoSlot      = &Error{404, "Platsen finns inte.", nil}
+	ErrNotFound    = &Error{404, "Hittades inte.", nil}
+	ErrHidden      = &Error{403, "Brickan är inte skrapad än.", nil}
+	ErrNotRevealed = &Error{409, "Brickan måste vara skrapad först.", nil}
+	ErrPoolEmpty   = &Error{409, "Det finns inga bubblare.", nil}
+	ErrInPool      = &Error{409, "Den finns redan bland bubblarna.", nil}
+	ErrOnBoard     = &Error{409, "Den finns redan på brädet.", nil}
+	ErrNotSeen     = &Error{409, "Markera filmen som sedd först.", nil}
+	ErrBadScore    = &Error{400, "Betyget ska vara 1–10.", nil}
+	ErrNotWatched  = &Error{409, "Bara filmer från brädet eller kvällens film kan markeras som sedda.", nil}
 )
 
 // Service implements the rules on top of SQLite.
@@ -106,16 +124,20 @@ type queryer interface {
 	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
 }
 
-// State is a board's phase plus reconciliation counters.
+// State is a board's phase plus reconciliation counters and its size.
 type State struct {
 	Phase Phase
 	Slots int
 	Round int
+	Size  int // films on the board
 }
+
+// Main is the length of each person's main list: half the board.
+func (st State) Main() int { return st.Size / 2 }
 
 func getState(ctx context.Context, q queryer, board int64) (State, error) {
 	var st State
-	err := q.QueryRowContext(ctx, `SELECT phase, slots, round FROM boards WHERE id = ?`, board).Scan(&st.Phase, &st.Slots, &st.Round)
+	err := q.QueryRowContext(ctx, `SELECT phase, slots, round, size FROM boards WHERE id = ?`, board).Scan(&st.Phase, &st.Slots, &st.Round, &st.Size)
 	if errors.Is(err, sql.ErrNoRows) {
 		return st, ErrNotFound
 	}

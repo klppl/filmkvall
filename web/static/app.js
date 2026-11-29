@@ -155,7 +155,8 @@
       if (q.length < 2) { list.replaceChildren(); return; }
       list.replaceChildren(h("li.results-empty", "Söker…"));
       try {
-        const data = await api("GET", "/api/search?q=" + encodeURIComponent(q));
+        // On a board page the server also checks results against the board's genre lock.
+        const data = await api("GET", "/api/search?q=" + encodeURIComponent(q) + (boardMatch ? "&b=" + boardMatch[1] : ""));
         if (my !== seq) return;
         render(data.results);
       } catch (e) {
@@ -165,6 +166,11 @@
     function render(results) {
       if (!results.length) { list.replaceChildren(h("li.results-empty", "Inga träffar.")); return; }
       list.replaceChildren(...results.map((c) => {
+        if (c.blocked) {
+          return h("li.result.is-blocked", poster(c, "thumb"),
+            h("div.result-meta", h("div.result-title", c.title), h("div.result-sub", sub(c)), h("div.result-blocked", c.blocked)),
+            h("span"));
+        }
         const added = opts.isAdded ? opts.isAdded(c) : false;
         const btn = h("button.add-btn", { type: "button", "aria-label": (added ? "Tillagd: " : (opts.actionLabel || "Lägg till ")) + c.title, disabled: added },
           svg(added ? ICON.check : ICON.plus));

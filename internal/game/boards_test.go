@@ -114,7 +114,7 @@ func TestMigrationMidReconcileIntoBoard1(t *testing.T) {
 		t.Fatalf("tiles %d", n)
 	}
 	// New boards get fresh ids and do not collide with board 1.
-	id2, err := s.CreateBoard(ctx, a, "Nästa")
+	id2, err := s.CreateBoard(ctx, a, "Nästa", Rules{})
 	if err != nil || id2 == 1 {
 		t.Fatalf("create: %d %v", id2, err)
 	}
@@ -187,11 +187,11 @@ func TestFreshDatabaseHasNoBoards(t *testing.T) {
 func TestCreateBoardName(t *testing.T) {
 	f := newFixture(t)
 	for _, bad := range []string{"", "   ", strings.Repeat("å", MaxBoardName+1)} {
-		if _, err := f.s.CreateBoard(f.ctx, f.a, bad); !errors.Is(err, ErrBoardName) {
+		if _, err := f.s.CreateBoard(f.ctx, f.a, bad, Rules{}); !errors.Is(err, ErrBoardName) {
 			t.Fatalf("name %q: %v", bad, err)
 		}
 	}
-	id, err := f.s.CreateBoard(f.ctx, f.b, "  Med   vänner ")
+	id, err := f.s.CreateBoard(f.ctx, f.b, "  Med   vänner ", Rules{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestCreateBoardName(t *testing.T) {
 
 func TestTwoBoardsProgressIndependently(t *testing.T) {
 	f := setupRecon(t) // board 1 in reconcile
-	b2, err := f.s.CreateBoard(f.ctx, f.b, "Med vänner")
+	b2, err := f.s.CreateBoard(f.ctx, f.b, "Med vänner", Rules{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +257,7 @@ func TestTwoBoardsProgressIndependently(t *testing.T) {
 
 func TestCrossBoardIsolation(t *testing.T) {
 	f := boardFixture(t) // board 1 on the board phase
-	b2, _ := f.s.CreateBoard(f.ctx, f.a, "Andra")
+	b2, _ := f.s.CreateBoard(f.ctx, f.a, "Andra", Rules{})
 	// Board 2 in reconcile with proposals.
 	f.fillOn(t, b2, f.a, append(rng(201, 225), 290)...)
 	f.fillOn(t, b2, f.b, rng(221, 245)...)
@@ -357,7 +357,7 @@ func TestCrossBoardIsolation(t *testing.T) {
 
 func TestMembershipRequired(t *testing.T) {
 	f := newFixture(t)
-	b2, _ := f.s.CreateBoard(f.ctx, f.a, "Bara A")
+	b2, _ := f.s.CreateBoard(f.ctx, f.a, "Bara A", Rules{})
 	mustExec(t, f.s.DB, `DELETE FROM board_members WHERE board_id = ? AND user_id = ?`, b2, f.b)
 
 	if _, err := f.s.BoardFor(f.ctx, b2, f.b); !errors.Is(err, ErrNotFound) {
@@ -410,7 +410,7 @@ func TestBoardStatus(t *testing.T) {
 	}
 
 	f := boardFixture(t)
-	b2, _ := f.s.CreateBoard(f.ctx, f.a, "Ny")
+	b2, _ := f.s.CreateBoard(f.ctx, f.a, "Ny", Rules{})
 	f.s.Add(f.ctx, b2, f.b, 1)
 	cur, ok, _ := f.s.CurrentBoard(f.ctx, f.a)
 	if !ok || cur.ID != b2 {

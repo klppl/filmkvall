@@ -172,6 +172,9 @@ func (s *Service) AddBubblare(ctx context.Context, board, uid, tmdbID int64) err
 		if err := s.requireBoard(ctx, tx, board); err != nil {
 			return err
 		}
+		if err := checkGenre(ctx, tx, board, tmdbID); err != nil {
+			return err
+		}
 		if on, err := exists(ctx, tx, `SELECT 1 FROM board_tiles WHERE board_id = ? AND tmdb_id = ?`, board, tmdbID); err != nil || on {
 			if err != nil {
 				return err
@@ -193,7 +196,8 @@ func (s *Service) AddBubblare(ctx context.Context, board, uid, tmdbID int64) err
 // one when y == 0). Y leaves the pool and becomes tonight's film. X is covered
 // again and all hidden tiles (including X) are reshuffled among the hidden
 // positions with fresh ids, so X lands somewhere new and cannot be tracked.
-// The board keeps 50 tiles.
+// The board keeps its size. Y comes from the pool, whose films all passed the
+// genre lock on the way in, so a swap never adds a new film.
 func (s *Service) Swap(ctx context.Context, board, uid int64, tile string, y int64) (int64, error) {
 	err := s.withTx(ctx, func(tx *sql.Tx) error {
 		if err := requireMember(ctx, tx, board, uid); err != nil {

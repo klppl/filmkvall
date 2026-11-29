@@ -1,4 +1,4 @@
-// Skrapbrädet: 50 hidden tiles, scratch-to-reveal, detail sheet, swap.
+// Skrapbrädet: hidden tiles (10–100, 50 by default), scratch-to-reveal, detail sheet, swap.
 (function () {
   "use strict";
   const { api, bapi, page, h, svg, ICON, toast, haptic, reducedMotion, sheet, poster, sub, mount, fmtDate } = window.FK;
@@ -13,7 +13,8 @@
       return;
     }
     let busy = false;
-    const grid = h("div.board", { role: "group", "aria-label": "Skrapbrädet, 50 brickor" });
+    const grid = h("div.board", { role: "group", "aria-label": "Skrapbrädet, " + board.tiles.length + " brickor" });
+    const rulesText = app.dataset.rules || "";
     const tonightBox = h("div");
     const counter = h("span");
     const slumpa = h("button.btn", { type: "button" }, svg(ICON.dice, "dice"), "Slumpa");
@@ -28,6 +29,7 @@
       h("header.board-head",
         h("h1.board-title", h("small", counter), "Skrapbrädet"),
         h("div.board-tools", slumpa)),
+      rulesText ? h("p.rules-line", { style: "margin:-10px 0 18px" }, rulesText) : null,
       tonightBox,
       h("div.board-frame", grid),
       h("div.btn-row", { style: "margin-top:18px;justify-content:space-between" },
@@ -38,7 +40,7 @@
 
     function render() {
       const hidden = board.tiles.filter((t) => !t.revealed).length;
-      counter.textContent = (boardName ? boardName + " · " : "") + hidden + " av 50 kvar att skrapa";
+      counter.textContent = (boardName ? boardName + " · " : "") + hidden + " av " + board.tiles.length + " kvar att skrapa";
       slumpa.disabled = hidden === 0;
       grid.replaceChildren(...board.tiles.map(tileEl));
       tonightBox.replaceChildren(...(board.tonight ? [tonightCard(board.tonight)] : []));

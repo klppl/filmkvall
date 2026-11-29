@@ -7,6 +7,7 @@
     let state = await api("GET", bapi("/state"));
     let data = await api("GET", bapi("/list"));
     const MAIN = data.main_size;
+    const quotaBox = h("div.quotas", { "aria-label": "Brädets genrekrav för din huvudlista" });
 
     const search = searchBox({
       placeholder: "Sök film att lägga till…",
@@ -29,6 +30,29 @@
         h("div.progress-bar", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(MAIN), "aria-valuenow": String(n), "aria-label": "Huvudlistan" },
           h("i", { style: "width:" + (n / MAIN) * 100 + "%" })),
       ];
+    }
+
+    const lockBtn = h("button.btn", { type: "button" }, "Lås min lista");
+    lockBtn.addEventListener("click", lock);
+    const lockHint = h("span.muted", { style: "font-size:14px" });
+    function lockState() {
+      const can = data.items.length >= MAIN && quotasMet();
+      lockBtn.disabled = !can;
+      lockHint.textContent = can ? "Låsningen är slutgiltig." : data.items.length < MAIN
+        ? "Du kan låsa när du har minst " + MAIN + " filmer." : "Din huvudlista uppfyller inte brädets genrekrav än.";
+    }
+
+    // Quota meters: only ever about the caller's own main list.
+    function quotasMet() { return (data.quotas || []).every((q) => q.have >= q.min); }
+    function renderQuotas() {
+      const qs = data.quotas || [];
+      quotaBox.hidden = !qs.length;
+      quotaBox.replaceChildren(...qs.map((q) => {
+        const met = q.have >= q.min;
+        const p = Math.min(1, q.have / q.min) * 100;
+        return h("span.quota" + (met ? ".is-met" : ""), { title: "Minst " + q.min + " " + q.name + " bland dina " + MAIN + " översta" },
+          h("i.quota-ring", { style: "--p:" + p + "%" }), q.name, h("b", Math.min(q.have, 999) + "/" + q.min));
+      }));
     }
 
     function row(item, idx) {
@@ -67,7 +91,8 @@
         if (i === MAIN) ul.appendChild(h("li.divider", { role: "presentation" }, "Bubblare-kandidater"));
         ul.appendChild(row(it, i));
       });
-      const kids = [h("h2.h2", "Din lista"), ...progress()];
+      renderQuotas();
+      const kids = [h("h2.h2", "Din lista"), ...progress(), quotaBox];
       if (data.locked) {
         kids.push(h("div.note", h("strong", "Listan är låst. "),
           state.phase === "collect" ? "Avstämningen börjar när båda har låst. Den här sidan uppdateras av sig själv." : "Avstämningen är igång.",
@@ -82,11 +107,8 @@
         }
       }
       if (!data.locked) {
-        const can = data.items.length >= MAIN;
-        const btn = h("button.btn", { type: "button", disabled: !can }, "Lås min lista");
-        btn.addEventListener("click", lock);
-        kids.push(h("div.lockbar", btn, h("span.muted", { style: "font-size:14px" },
-          can ? "Låsningen är slutgiltig." : "Du kan låsa när du har minst " + MAIN + " filmer.")));
+        kids.push(h("div.lockbar", lockBtn, lockHint));
+        lockState();
       }
       listCol.replaceChildren(...kids);
       searchCol.hidden = data.locked;
@@ -97,7 +119,7 @@
     }
 
     async function lock() {
-      const ok = await confirmSheet("Lås listan?", "Du kan inte ändra något efter att du har låst. De 25 översta blir dina huvudval.", "Lås", false);
+      const ok = await confirmSheet("Lås listan?", "Du kan inte ändra något efter att du har låst. De " + MAIN + " översta blir dina huvudval.", "Lås", false);
       if (!ok) return;
       try {
         state = await api("POST", bapi("/list/lock"));
@@ -113,7 +135,7 @@
     function saveOrder(order) {
       clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => {
-        try { data = await api("PUT", bapi("/list/order"), { order }); }
+        try { data = await api("PUT", bapi("/list/order"), { order }); renderQuotas(); lockState(); }
         catch (e) { toast(e.message, "error"); data = await api("GET", bapi("/list")); renderList(); }
       }, 350);
     }

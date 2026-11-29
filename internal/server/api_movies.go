@@ -4,8 +4,11 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"filmkvall/internal/game"
 
 	"filmkvall/internal/mdblist"
 	"filmkvall/internal/movies"
@@ -84,12 +87,35 @@ func detail(m movies.Movie) movieDetail {
 	return d
 }
 
-// handleSearch is global (not tied to a board), so it says nothing about
-// anyone's lists; pages mark already-added films themselves.
+// searchHit is a search result; on a board with a genre lock, films that
+// don't fit are marked so the page can grey them out.
+type searchHit struct {
+	movieCard
+	Blocked string `json:"blocked,omitempty"`
+}
+
+// handleSearch says nothing about anyone's lists; pages mark already-added
+// films themselves. With ?b={board} (member only) results are checked against
+// that board's genre lock. A result without genre data is left addable: the
+// server fetches details and decides when it is added.
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
+	var lock []int
+	if b := r.URL.Query().Get("b"); b != "" {
+		u, _ := UserFrom(r.Context())
+		id, err := strconv.ParseInt(b, 10, 64)
+		var bd game.Board
+		if err == nil {
+			bd, err = s.Game.BoardFor(r.Context(), id, u.ID)
+		}
+		if err != nil {
+			notFound(w, r)
+			return
+		}
+		lock = bd.Genres
+	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if utf8.RuneCountInString(q) < 2 {
-		writeJSON(w, http.StatusOK, map[string]any{"results": []movieCard{}})
+		writeJSON(w, http.StatusOK, map[string]any{"results": []searchHit{}})
 		return
 	}
 	if utf8.RuneCountInString(q) > 100 {
@@ -105,9 +131,13 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadGateway, "Sökningen misslyckades. Försök igen.")
 		return
 	}
-	out := make([]movieCard, 0, len(res))
+	out := make([]searchHit, 0, len(res))
 	for _, m := range res {
-		out = append(out, card(m))
+		h := searchHit{movieCard: card(m)}
+		if len(lock) > 0 && len(m.GenreIDs) > 0 && !game.Allowed(lock, m.GenreIDs) {
+			h.Blocked = "Passar inte brädets tema"
+		}
+		out = append(out, h)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": out})
 }
