@@ -30,20 +30,19 @@
 </footer>
 {{if .User}}
 <nav class="tabbar" aria-label="Huvudmeny">
-  {{if eq .Phase "board"}}
-  <a href="/bradet" class="tab{{if eq .Active "bradet"}} is-active{{end}}"{{if eq .Active "bradet"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span>Brädet</span></a>
-  <a href="/bubblare" class="tab{{if eq .Active "bubblare"}} is-active{{end}}"{{if eq .Active "bubblare"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><circle cx="16.5" cy="8.5" r="3"/><circle cx="17" cy="17.5" r="1.8"/></svg><span>Bubblare</span></a>
+  {{with .Board}}{{$b := printf "/b/%d/" .ID}}
+  {{if eq $.Phase "board"}}
+  <a href="{{$b}}bradet" class="tab{{if eq $.Active "bradet"}} is-active{{end}}"{{if eq $.Active "bradet"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span>Brädet</span></a>
+  <a href="{{$b}}bubblare" class="tab{{if eq $.Active "bubblare"}} is-active{{end}}"{{if eq $.Active "bubblare"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><circle cx="16.5" cy="8.5" r="3"/><circle cx="17" cy="17.5" r="1.8"/></svg><span>Bubblare</span></a>
+  {{else}}
+  <a href="{{$b}}samla" class="tab{{if eq $.Active "samla"}} is-active{{end}}"{{if eq $.Active "samla"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="2.6"/></svg><span>Min lista</span></a>
+  {{if eq $.Phase "reconcile"}}
+  <a href="{{$b}}avstamning" class="tab{{if eq $.Active "avstamning"}} is-active{{end}}"{{if eq $.Active "avstamning"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg><span>Avstämning</span></a>
+  {{end}}
+  {{end}}
+  {{end}}
   <a href="/sedda" class="tab{{if eq .Active "sedda"}} is-active{{end}}"{{if eq .Active "sedda"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Sedda</span></a>
-  {{end}}
-  {{if ne .Phase "board"}}
-  <a href="/samla" class="tab{{if eq .Active "samla"}} is-active{{end}}"{{if eq .Active "samla"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="2.6"/></svg><span>Min lista</span></a>
-  {{end}}
-  {{if eq .Phase "reconcile"}}
-  <a href="/avstamning" class="tab{{if eq .Active "avstamning"}} is-active{{end}}"{{if eq .Active "avstamning"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg><span>Avstämning</span></a>
-  {{end}}
-  {{if eq .Phase "board"}}
-  <a href="/avstamning" class="tab{{if eq .Active "avstamning"}} is-active{{end}}"{{if eq .Active "avstamning"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg><span>Lottning</span></a>
-  {{end}}
+  <a href="/brader" class="tab{{if eq .Active "brader"}} is-active{{end}}"{{if eq .Active "brader"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10h17v10h-17z"/><path d="M5.5 6.5h13M7.5 3h9"/></svg><span>Bräden</span></a>
 </nav>
 {{end}}
 <div class="toasts" role="status" aria-live="polite"></div>

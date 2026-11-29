@@ -406,3 +406,25 @@ button.pcard:hover img { outline: 2px solid var(--foil); outline-offset: 2px; }
 }
 .btn svg, .btn-ghost svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 svg.dice path:nth-child(2) { stroke-width: 3; }
+
+/* ---------- bräden ---------- */
+.board-new { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; max-width: 620px; }
+@media (max-width: 520px) { .board-new { grid-template-columns: 1fr; } }
+.boards { display: grid; gap: 12px; }
+@media (min-width: 760px) { .boards { grid-template-columns: 1fr 1fr; } }
+.board-card {
+  position: relative; display: grid; gap: 12px; align-content: start; padding: 18px 18px 16px;
+  border-radius: var(--r-l); background: var(--ink-1); border: 1px solid var(--ink-3); transition: border-color .15s, transform .15s var(--ease-out);
+}
+.board-card:hover { border-color: var(--foil-lo); }
+.board-card:has(.board-card-link:active) { transform: scale(.995); }
+.board-card-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.board-card .h3 { font-size: 26px; overflow-wrap: anywhere; }
+.board-card-link { color: var(--cream); text-decoration: none; }
+.board-card-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.board-card-link:focus-visible { outline: none; }
+.board-card:has(.board-card-link:focus-visible) { outline: 2px solid var(--foil-hi); outline-offset: 3px; }
+.board-card .progress-bar { margin: 0; }
+.board-card-meta { margin: 0; font-size: 13.5px; }
+.board-card-extra { position: relative; z-index: 1; justify-self: start; padding: 0; }
+.board-card.is-done .h3 a { color: var(--cream-2); }

@@ -1,11 +1,11 @@
 // Shared bubblare pool: visible to both once the board exists.
 (function () {
   "use strict";
-  const { api, h, toast, poster, searchBox, mount } = window.FK;
+  const { api, bapi, h, toast, poster, searchBox, mount } = window.FK;
 
   mount(async (app) => {
     let pool;
-    try { pool = (await api("GET", "/api/pool")).items; }
+    try { pool = (await api("GET", bapi("/pool"))).items; }
     catch (e) {
       app.replaceChildren(h("div.note", h("strong", "Inte än. "), "Bubblarlistan blir gemensam när avstämningen är klar."));
       return;
@@ -16,7 +16,7 @@
       placeholder: "Lägg till en bubblare…",
       isAdded: (c) => pool.some((p) => p.tmdb_id === c.tmdb_id),
       onPick: async (c) => {
-        pool = (await api("POST", "/api/pool", { tmdb_id: c.tmdb_id })).items;
+        pool = (await api("POST", bapi("/pool"), { tmdb_id: c.tmdb_id })).items;
         render();
         toast("”" + c.title + "” är nu en bubblare");
       },

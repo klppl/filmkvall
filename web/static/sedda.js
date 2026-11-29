@@ -11,7 +11,7 @@
       h("section.section", h("h2.h2", "Kvällsloggen"),
         hist.swaps.length ? h("ul.log", hist.swaps.map((e) => h("li",
           h("span.strike", e.rejected ? e.rejected.title : "?"), h("span", "→"), h("strong", e.chosen ? e.chosen.title : "?"),
-          e.by ? h("span.muted", "(" + e.by + ")") : null, h("time", fmtDate(e.at)))))
+          e.by ? h("span.muted", "(" + e.by + ")") : null, e.board ? h("span.muted", "· " + e.board) : null, h("time", fmtDate(e.at)))))
           : h("p.muted", "Inga byten ännu. När ni byter ut en film från brädet syns det här.")));
 
     function render() {

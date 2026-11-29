@@ -28,6 +28,7 @@ func (r *seqRand) Intn(n int) int {
 type fixture struct {
 	s    *Service
 	a, b int64 // user ids for slot 1 and 2
+	bd   int64 // the board under test
 	ctx  context.Context
 }
 
@@ -52,13 +53,22 @@ func newFixture(t *testing.T) *fixture {
 	ub, _ := as.UserBySlot(ctx, 2)
 	s := New(d)
 	s.Rand = &seqRand{}
-	return &fixture{s: s, a: ua.ID, b: ub.ID, ctx: ctx}
+	bd, err := s.CreateBoard(ctx, ua.ID, "Testbrädet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &fixture{s: s, a: ua.ID, b: ub.ID, bd: bd, ctx: ctx}
 }
 
 func (f *fixture) fill(t *testing.T, uid int64, ids ...int64) {
 	t.Helper()
+	f.fillOn(t, f.bd, uid, ids...)
+}
+
+func (f *fixture) fillOn(t *testing.T, board, uid int64, ids ...int64) {
+	t.Helper()
 	for _, id := range ids {
-		if err := f.s.Add(f.ctx, uid, id); err != nil {
+		if err := f.s.Add(f.ctx, board, uid, id); err != nil {
 			t.Fatalf("add %d: %v", id, err)
 		}
 	}
@@ -73,7 +83,7 @@ func rng(from, to int64) []int64 {
 }
 
 func (f *fixture) phase(t *testing.T) State {
-	st, err := f.s.State(f.ctx)
+	st, err := f.s.State(f.ctx, f.bd)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,42 +101,42 @@ func (f *fixture) count(t *testing.T, q string, args ...any) int {
 func TestListRulesAndLock(t *testing.T) {
 	f := newFixture(t)
 	f.fill(t, f.a, rng(1, 24)...)
-	if err := f.s.Add(f.ctx, f.a, 3); !errors.Is(err, ErrDuplicate) {
+	if err := f.s.Add(f.ctx, f.bd, f.a, 3); !errors.Is(err, ErrDuplicate) {
 		t.Fatalf("dup: %v", err)
 	}
-	if err := f.s.Lock(f.ctx, f.a); !errors.Is(err, ErrTooFew) {
+	if err := f.s.Lock(f.ctx, f.bd, f.a); !errors.Is(err, ErrTooFew) {
 		t.Fatalf("lock with 24: %v", err)
 	}
 	f.fill(t, f.a, 25, 26)
 	// Reorder: move 26 to the top.
 	order := append([]int64{26}, rng(1, 25)...)
-	if err := f.s.Reorder(f.ctx, f.a, order); err != nil {
+	if err := f.s.Reorder(f.ctx, f.bd, f.a, order); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.Reorder(f.ctx, f.a, rng(1, 26)[:25]); !errors.Is(err, ErrBadOrder) {
+	if err := f.s.Reorder(f.ctx, f.bd, f.a, rng(1, 26)[:25]); !errors.Is(err, ErrBadOrder) {
 		t.Fatalf("bad order accepted: %v", err)
 	}
-	l, _ := f.s.List(f.ctx, f.a)
+	l, _ := f.s.List(f.ctx, f.bd, f.a)
 	if l[0] != 26 || len(l) != 26 {
 		t.Fatalf("order: %v", l)
 	}
-	if err := f.s.Remove(f.ctx, f.a, 1); err != nil {
+	if err := f.s.Remove(f.ctx, f.bd, f.a, 1); err != nil {
 		t.Fatal(err)
 	}
 	f.fill(t, f.a, 1)
-	if err := f.s.Lock(f.ctx, f.a); err != nil {
+	if err := f.s.Lock(f.ctx, f.bd, f.a); err != nil {
 		t.Fatal(err)
 	}
 	if f.phase(t).Phase != PhaseCollect {
 		t.Fatal("one lock must not start reconciliation")
 	}
-	for _, err := range []error{f.s.Add(f.ctx, f.a, 99), f.s.Remove(f.ctx, f.a, 2), f.s.Reorder(f.ctx, f.a, l), f.s.Lock(f.ctx, f.a)} {
+	for _, err := range []error{f.s.Add(f.ctx, f.bd, f.a, 99), f.s.Remove(f.ctx, f.bd, f.a, 2), f.s.Reorder(f.ctx, f.bd, f.a, l), f.s.Lock(f.ctx, f.bd, f.a)} {
 		if !errors.Is(err, ErrLocked) {
 			t.Fatalf("locked list modified: %v", err)
 		}
 	}
 	// The other list is unaffected and separate.
-	if l, _ := f.s.List(f.ctx, f.b); len(l) != 0 {
+	if l, _ := f.s.List(f.ctx, f.bd, f.b); len(l) != 0 {
 		t.Fatal("lists must be per user")
 	}
 }
@@ -137,10 +147,10 @@ func setupRecon(t *testing.T) *fixture {
 	f := newFixture(t)
 	f.fill(t, f.a, append(rng(1, 25), 101, 102, 103)...)
 	f.fill(t, f.b, append(rng(21, 45), 103, 104, 201)...)
-	if err := f.s.Lock(f.ctx, f.a); err != nil {
+	if err := f.s.Lock(f.ctx, f.bd, f.a); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.Lock(f.ctx, f.b); err != nil {
+	if err := f.s.Lock(f.ctx, f.bd, f.b); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -152,7 +162,7 @@ func TestReconOverlaps(t *testing.T) {
 	if st.Phase != PhaseReconcile || st.Slots != 5 || st.Round != 1 {
 		t.Fatalf("state %+v", st)
 	}
-	v, err := f.s.Recon(f.ctx, f.a)
+	v, err := f.s.Recon(f.ctx, f.bd, f.a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,8 +185,8 @@ func TestNoOverlapBuildsBoardDirectly(t *testing.T) {
 	f := newFixture(t)
 	f.fill(t, f.a, rng(1, 25)...)
 	f.fill(t, f.b, rng(26, 50)...)
-	f.s.Lock(f.ctx, f.a)
-	if err := f.s.Lock(f.ctx, f.b); err != nil {
+	f.s.Lock(f.ctx, f.bd, f.a)
+	if err := f.s.Lock(f.ctx, f.bd, f.b); err != nil {
 		t.Fatal(err)
 	}
 	if f.phase(t).Phase != PhaseBoard || f.count(t, `SELECT COUNT(*) FROM board_tiles`) != 50 {
@@ -187,41 +197,46 @@ func TestNoOverlapBuildsBoardDirectly(t *testing.T) {
 func TestProposalAlreadyInPot(t *testing.T) {
 	f := setupRecon(t)
 	// 40 is in B's main list; A must get the anonymous message.
-	err := f.s.Propose(f.ctx, f.a, 0, 40)
+	err := f.s.Propose(f.ctx, f.bd, f.a, 0, 40)
 	if !errors.Is(err, ErrInPot) || err.Error() != "Den finns redan i potten." {
 		t.Fatalf("want ErrInPot, got %v", err)
 	}
 	// Own main list too, and shared films.
-	if err := f.s.Propose(f.ctx, f.a, 0, 5); !errors.Is(err, ErrInPot) {
+	if err := f.s.Propose(f.ctx, f.bd, f.a, 0, 5); !errors.Is(err, ErrInPot) {
 		t.Fatal(err)
 	}
-	if err := f.s.Propose(f.ctx, f.b, 0, 22); !errors.Is(err, ErrInPot) {
+	if err := f.s.Propose(f.ctx, f.bd, f.b, 0, 22); !errors.Is(err, ErrInPot) {
 		t.Fatal(err)
 	}
 	// Own duplicate across slots.
-	if err := f.s.Propose(f.ctx, f.a, 0, 101); err != nil {
+	if err := f.s.Propose(f.ctx, f.bd, f.a, 0, 101); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.Propose(f.ctx, f.a, 1, 101); !errors.Is(err, ErrOwnDup) {
+	if err := f.s.Propose(f.ctx, f.bd, f.a, 1, 101); !errors.Is(err, ErrOwnDup) {
 		t.Fatalf("own dup: %v", err)
 	}
 	// Changing the same slot is fine.
-	if err := f.s.Propose(f.ctx, f.a, 0, 102); err != nil {
+	if err := f.s.Propose(f.ctx, f.bd, f.a, 0, 102); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.Submit(f.ctx, f.a); !errors.Is(err, ErrIncomplete) {
+	if err := f.s.Submit(f.ctx, f.bd, f.a); !errors.Is(err, ErrIncomplete) {
 		t.Fatalf("incomplete submit: %v", err)
 	}
 }
 
 func proposeAll(t *testing.T, f *fixture, uid int64, ids ...int64) {
 	t.Helper()
+	proposeAllOn(t, f, f.bd, uid, ids...)
+}
+
+func proposeAllOn(t *testing.T, f *fixture, board, uid int64, ids ...int64) {
+	t.Helper()
 	for i, id := range ids {
-		if err := f.s.Propose(f.ctx, uid, i, id); err != nil {
+		if err := f.s.Propose(f.ctx, board, uid, i, id); err != nil {
 			t.Fatalf("propose slot %d=%d: %v", i, id, err)
 		}
 	}
-	if err := f.s.Submit(f.ctx, uid); err != nil {
+	if err := f.s.Submit(f.ctx, board, uid); err != nil {
 		t.Fatalf("submit: %v", err)
 	}
 }
@@ -229,15 +244,15 @@ func proposeAll(t *testing.T, f *fixture, uid int64, ids ...int64) {
 func TestProposalsHiddenUntilBothSubmitted(t *testing.T) {
 	f := setupRecon(t)
 	proposeAll(t, f, f.a, 101, 102, 103, 150, 151)
-	vb, _ := f.s.Recon(f.ctx, f.b)
+	vb, _ := f.s.Recon(f.ctx, f.bd, f.b)
 	if len(vb.Mine) != 0 || len(vb.Draws) != 0 || vb.Submitted {
 		t.Fatalf("B sees A's proposals: %+v", vb)
 	}
-	va, _ := f.s.Recon(f.ctx, f.a)
+	va, _ := f.s.Recon(f.ctx, f.bd, f.a)
 	if len(va.Mine) != 5 || !va.Submitted {
 		t.Fatalf("A view: %+v", va)
 	}
-	if err := f.s.Propose(f.ctx, f.a, 0, 160); !errors.Is(err, ErrSubmitted) {
+	if err := f.s.Propose(f.ctx, f.bd, f.a, 0, 160); !errors.Is(err, ErrSubmitted) {
 		t.Fatalf("change after submit: %v", err)
 	}
 }
@@ -257,7 +272,7 @@ func TestSlotDrawSameProposalAndPool(t *testing.T) {
 	if st := f.phase(t); st.Phase != PhaseBoard {
 		t.Fatalf("phase %v", st.Phase)
 	}
-	v, _ := f.s.Recon(f.ctx, f.b)
+	v, _ := f.s.Recon(f.ctx, f.bd, f.b)
 	if len(v.Draws) != 5 {
 		t.Fatalf("draws %+v", v.Draws)
 	}
@@ -270,10 +285,10 @@ func TestSlotDrawSameProposalAndPool(t *testing.T) {
 			t.Fatalf("slot %d: %+v want %+v", i, d, want[i])
 		}
 	}
-	if m := ChosenBy(f.ctx, f.s.DB, 103); m != 3 {
+	if m := ChosenBy(f.ctx, f.s.DB, f.bd, 103); m != 3 {
 		t.Fatalf("same proposal should count as both, got %d", m)
 	}
-	if m := ChosenBy(f.ctx, f.s.DB, 201); m != 2 {
+	if m := ChosenBy(f.ctx, f.s.DB, f.bd, 201); m != 2 {
 		t.Fatalf("201 chosen by %d", m)
 	}
 	if n := f.count(t, `SELECT COUNT(*) FROM board_tiles`); n != 50 {
@@ -284,7 +299,7 @@ func TestSlotDrawSameProposalAndPool(t *testing.T) {
 	}
 	// Pool: losers 104, 102, 160 + unused candidates (A: none left; B: none left
 	// since 103 won, 104 lost, 201 won). Deduped, nothing from the board.
-	pool, err := f.s.Pool(f.ctx)
+	pool, err := f.s.Pool(f.ctx, f.bd)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,19 +315,19 @@ func TestPoolCandidatesDeduped(t *testing.T) {
 	// Nobody uses candidates 102, 103 (A) or 103, 104, 201 (B); 103 is in both.
 	proposeAll(t, f, f.a, 150, 151, 152, 153, 154)
 	proposeAll(t, f, f.b, 160, 161, 162, 163, 101) // 101 is A's candidate
-	pool, _ := f.s.Pool(f.ctx)
+	pool, _ := f.s.Pool(f.ctx, f.bd)
 	sort.Slice(pool, func(i, j int) bool { return pool[i] < pool[j] })
 	// A wins slots 0-4 -> 160..163 and 101 to pool; candidates 102,103,104,201 join.
 	if fmt.Sprint(pool) != "[101 102 103 104 160 161 162 163 201]" {
 		t.Fatalf("pool %v", pool)
 	}
-	if err := f.s.AddBubblare(f.ctx, f.a, 103); !errors.Is(err, ErrInPool) {
+	if err := f.s.AddBubblare(f.ctx, f.bd, f.a, 103); !errors.Is(err, ErrInPool) {
 		t.Fatalf("dup bubblare: %v", err)
 	}
-	if err := f.s.AddBubblare(f.ctx, f.a, 150); !errors.Is(err, ErrOnBoard) {
+	if err := f.s.AddBubblare(f.ctx, f.bd, f.a, 150); !errors.Is(err, ErrOnBoard) {
 		t.Fatalf("board film as bubblare: %v", err)
 	}
-	if err := f.s.AddBubblare(f.ctx, f.b, 250); err != nil {
+	if err := f.s.AddBubblare(f.ctx, f.bd, f.b, 250); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -322,8 +337,8 @@ func TestCrossProposalReopensSlot(t *testing.T) {
 	// Two shared films -> 2 slots.
 	f.fill(t, f.a, rng(1, 25)...)
 	f.fill(t, f.b, append(rng(24, 25), rng(26, 48)...)...)
-	f.s.Lock(f.ctx, f.a)
-	f.s.Lock(f.ctx, f.b)
+	f.s.Lock(f.ctx, f.bd, f.a)
+	f.s.Lock(f.ctx, f.bd, f.b)
 	if f.phase(t).Slots != 2 {
 		t.Fatal("want 2 slots")
 	}
@@ -335,11 +350,11 @@ func TestCrossProposalReopensSlot(t *testing.T) {
 	if f.phase(t).Phase != PhaseBoard {
 		t.Fatal("expected board")
 	}
-	v, _ := f.s.Recon(f.ctx, f.a)
+	v, _ := f.s.Recon(f.ctx, f.bd, f.a)
 	if v.Draws[1].Outcome != "auto" || v.Draws[1].Winner != 200 {
 		t.Fatalf("draws %+v", v.Draws)
 	}
-	pool, _ := f.s.Pool(f.ctx)
+	pool, _ := f.s.Pool(f.ctx, f.bd)
 	if len(pool) != 0 {
 		t.Fatalf("200 is on the board and must leave the pool: %v", pool)
 	}
@@ -349,8 +364,8 @@ func TestBothProposalsAlreadyInPotReopens(t *testing.T) {
 	f := newFixture(t)
 	f.fill(t, f.a, rng(1, 25)...)
 	f.fill(t, f.b, append(rng(23, 25), rng(26, 47)...)...) // 3 shared
-	f.s.Lock(f.ctx, f.a)
-	f.s.Lock(f.ctx, f.b)
+	f.s.Lock(f.ctx, f.bd, f.a)
+	f.s.Lock(f.ctx, f.bd, f.b)
 	// slot0: 200 vs 201 -> 201 (rand 1). slot1: 202 vs 200 -> 202 (rand 0).
 	// slot2: A 201 vs B 202 -> both already in the pot -> reopen.
 	f.s.Rand = &seqRand{vals: []int{1, 0}}
@@ -360,21 +375,21 @@ func TestBothProposalsAlreadyInPotReopens(t *testing.T) {
 	if st.Phase != PhaseReconcile || st.Round != 2 {
 		t.Fatalf("expected round 2, got %+v", st)
 	}
-	v, _ := f.s.Recon(f.ctx, f.a)
+	v, _ := f.s.Recon(f.ctx, f.bd, f.a)
 	if fmt.Sprint(v.OpenSlots) != "[2]" || len(v.Mine) != 0 {
 		t.Fatalf("open %v mine %v", v.OpenSlots, v.Mine)
 	}
 	// 200 lost slot1 and is a pool film; proposing it again is allowed.
-	if err := f.s.Propose(f.ctx, f.a, 2, 200); err != nil {
+	if err := f.s.Propose(f.ctx, f.bd, f.a, 2, 200); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.Submit(f.ctx, f.a); err != nil {
+	if err := f.s.Submit(f.ctx, f.bd, f.a); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.Propose(f.ctx, f.b, 2, 203); err != nil {
+	if err := f.s.Propose(f.ctx, f.bd, f.b, 2, 203); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.Submit(f.ctx, f.b); err != nil {
+	if err := f.s.Submit(f.ctx, f.bd, f.b); err != nil {
 		t.Fatal(err)
 	}
 	if f.phase(t).Phase != PhaseBoard || f.count(t, `SELECT COUNT(DISTINCT tmdb_id) FROM board_tiles`) != 50 {
@@ -406,21 +421,21 @@ func tileOf(t *testing.T, f *fixture, film int64) (string, int) {
 
 func TestRevealAndHidden(t *testing.T) {
 	f := boardFixture(t)
-	id, err := f.s.RandomHidden(f.ctx)
+	id, err := f.s.RandomHidden(f.ctx, f.bd)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.RevealedFilm(f.ctx, id); !errors.Is(err, ErrHidden) {
+	if _, err := f.s.RevealedFilm(f.ctx, f.bd, id); !errors.Is(err, ErrHidden) {
 		t.Fatalf("hidden tile film exposed: %v", err)
 	}
-	film, err := f.s.Reveal(f.ctx, f.a, id)
+	film, err := f.s.Reveal(f.ctx, f.bd, f.a, id)
 	if err != nil || film == 0 {
 		t.Fatal(err)
 	}
-	if got, err := f.s.RevealedFilm(f.ctx, id); err != nil || got != film {
+	if got, err := f.s.RevealedFilm(f.ctx, f.bd, id); err != nil || got != film {
 		t.Fatal("revealed film mismatch")
 	}
-	tn, ok, _ := f.s.Tonight(f.ctx)
+	tn, ok, _ := f.s.Tonight(f.ctx, f.bd)
 	if !ok || tn.TMDBID != film || tn.Source != "board" {
 		t.Fatalf("tonight %+v", tn)
 	}
@@ -431,8 +446,8 @@ func TestSwapFlow(t *testing.T) {
 	// Reveal a few tiles so some positions are not hidden.
 	var revealedPositions []int
 	for i := 0; i < 3; i++ {
-		id, _ := f.s.RandomHidden(f.ctx)
-		f.s.Reveal(f.ctx, f.a, id)
+		id, _ := f.s.RandomHidden(f.ctx, f.bd)
+		f.s.Reveal(f.ctx, f.bd, f.a, id)
 	}
 	rows, _ := f.s.DB.Query(`SELECT position FROM board_tiles WHERE revealed_at IS NOT NULL`)
 	for rows.Next() {
@@ -442,14 +457,14 @@ func TestSwapFlow(t *testing.T) {
 	}
 	rows.Close()
 
-	xTile, _ := f.s.RandomHidden(f.ctx)
-	x, _ := f.s.Reveal(f.ctx, f.b, xTile)
+	xTile, _ := f.s.RandomHidden(f.ctx, f.bd)
+	x, _ := f.s.Reveal(f.ctx, f.bd, f.b, xTile)
 	_, xPos := tileOf(t, f, x)
-	poolBefore, _ := f.s.Pool(f.ctx)
+	poolBefore, _ := f.s.Pool(f.ctx, f.bd)
 	y := poolBefore[1]
-	hiddenIDsBefore, _ := strs(f.ctx, f.s.DB, `SELECT id FROM board_tiles WHERE revealed_at IS NULL`)
+	hiddenIDsBefore, _ := strs(f.ctx, f.s.DB, `SELECT id FROM board_tiles WHERE board_id = ? AND revealed_at IS NULL`, f.bd)
 
-	got, err := f.s.Swap(f.ctx, f.b, xTile, y)
+	got, err := f.s.Swap(f.ctx, f.bd, f.b, xTile, y)
 	if err != nil || got != y {
 		t.Fatalf("swap: %v %d", err, got)
 	}
@@ -484,7 +499,7 @@ func TestSwapFlow(t *testing.T) {
 		}
 	}
 	// Y left the pool and is tonight's film; log recorded.
-	poolAfter, _ := f.s.Pool(f.ctx)
+	poolAfter, _ := f.s.Pool(f.ctx, f.bd)
 	if len(poolAfter) != len(poolBefore)-1 {
 		t.Fatal("pool should shrink by one")
 	}
@@ -493,24 +508,24 @@ func TestSwapFlow(t *testing.T) {
 			t.Fatal("Y still in pool")
 		}
 	}
-	tn, _, _ := f.s.Tonight(f.ctx)
+	tn, _, _ := f.s.Tonight(f.ctx, f.bd)
 	if tn.TMDBID != y || tn.Source != "bubblare" {
 		t.Fatalf("tonight %+v", tn)
 	}
-	sw, _ := f.s.Swaps(f.ctx)
+	sw, _ := f.s.Swaps(f.ctx, f.bd)
 	if len(sw) != 1 || sw[0].Rejected != x || sw[0].Chosen != y {
 		t.Fatalf("log %+v", sw)
 	}
 	// X can be drawn again later.
-	if _, err := f.s.Reveal(f.ctx, f.a, newX); err != nil {
+	if _, err := f.s.Reveal(f.ctx, f.bd, f.a, newX); err != nil {
 		t.Fatal(err)
 	}
 	// Random bubblare + errors.
-	if _, err := f.s.Swap(f.ctx, f.a, newX, 0); err != nil {
+	if _, err := f.s.Swap(f.ctx, f.bd, f.a, newX, 0); err != nil {
 		t.Fatalf("random swap: %v", err)
 	}
-	hidden, _ := f.s.RandomHidden(f.ctx)
-	if _, err := f.s.Swap(f.ctx, f.a, hidden, 0); !errors.Is(err, ErrNotRevealed) {
+	hidden, _ := f.s.RandomHidden(f.ctx, f.bd)
+	if _, err := f.s.Swap(f.ctx, f.bd, f.a, hidden, 0); !errors.Is(err, ErrNotRevealed) {
 		t.Fatalf("swap hidden: %v", err)
 	}
 }
@@ -519,11 +534,11 @@ func TestSwapEmptyPool(t *testing.T) {
 	f := newFixture(t)
 	f.fill(t, f.a, rng(1, 25)...)
 	f.fill(t, f.b, rng(26, 50)...)
-	f.s.Lock(f.ctx, f.a)
-	f.s.Lock(f.ctx, f.b)
-	id, _ := f.s.RandomHidden(f.ctx)
-	f.s.Reveal(f.ctx, f.a, id)
-	if _, err := f.s.Swap(f.ctx, f.a, id, 0); !errors.Is(err, ErrPoolEmpty) {
+	f.s.Lock(f.ctx, f.bd, f.a)
+	f.s.Lock(f.ctx, f.bd, f.b)
+	id, _ := f.s.RandomHidden(f.ctx, f.bd)
+	f.s.Reveal(f.ctx, f.bd, f.a, id)
+	if _, err := f.s.Swap(f.ctx, f.bd, f.a, id, 0); !errors.Is(err, ErrPoolEmpty) {
 		t.Fatalf("want ErrPoolEmpty, got %v", err)
 	}
 }
@@ -532,13 +547,13 @@ var _ = sql.ErrNoRows
 
 func TestSeenRatingsPrivateUntilBoth(t *testing.T) {
 	f := boardFixture(t)
-	id, _ := f.s.RandomHidden(f.ctx)
+	id, _ := f.s.RandomHidden(f.ctx, f.bd)
 	hiddenFilm := int64(0)
 	f.s.DB.QueryRow(`SELECT tmdb_id FROM board_tiles WHERE id = ?`, id).Scan(&hiddenFilm)
 	if err := f.s.MarkSeen(f.ctx, f.a, hiddenFilm); !errors.Is(err, ErrNotWatched) {
 		t.Fatalf("hidden film marked seen: %v", err)
 	}
-	film, _ := f.s.Reveal(f.ctx, f.a, id)
+	film, _ := f.s.Reveal(f.ctx, f.bd, f.a, id)
 	if err := f.s.Rate(f.ctx, f.a, film, 8); !errors.Is(err, ErrNotSeen) {
 		t.Fatalf("rate before seen: %v", err)
 	}

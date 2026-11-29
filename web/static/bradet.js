@@ -1,14 +1,15 @@
 // Skrapbrädet: 50 hidden tiles, scratch-to-reveal, detail sheet, swap.
 (function () {
   "use strict";
-  const { api, h, svg, ICON, toast, haptic, reducedMotion, sheet, poster, sub, mount, fmtDate } = window.FK;
+  const { api, bapi, page, h, svg, ICON, toast, haptic, reducedMotion, sheet, poster, sub, mount, fmtDate } = window.FK;
 
   mount(async (app) => {
-    let board = await api("GET", "/api/board").catch((e) => ({ error: e.message }));
+    const boardName = app.dataset.boardName || "";
+    let board = await api("GET", bapi("/board")).catch((e) => ({ error: e.message }));
     if (board.error) {
-      app.replaceChildren(h("section.head", h("p.eyebrow", "Fas 3"), h("h1.h1", "Skrapbrädet")),
+      app.replaceChildren(h("section.head", h("p.eyebrow", boardName), h("h1.h1", "Skrapbrädet")),
         h("div.note", h("strong", "Inte än. "), "Brädet byggs när avstämningen är klar."),
-        h("p", { style: "margin-top:16px" }, h("a.btn-ghost", { href: "/" }, "Tillbaka")));
+        h("p", { style: "margin-top:16px" }, h("a.btn-ghost", { href: page("") }, "Tillbaka")));
       return;
     }
     let busy = false;
@@ -31,11 +32,13 @@
       h("div.board-frame", grid),
       h("div.btn-row", { style: "margin-top:18px;justify-content:space-between" },
         h("label.toggle", toggle, "Visa vem som valde filmen"),
-        h("a.btn-quiet", { href: "/bubblare" }, board.pool_count + " bubblare i reserv →")));
+        h("div.btn-row", { style: "gap:18px" },
+          h("a.btn-quiet", { href: page("avstamning") }, "Visa lottningen"),
+          h("a.btn-quiet", { href: page("bubblare") }, board.pool_count + " bubblare i reserv →"))));
 
     function render() {
       const hidden = board.tiles.filter((t) => !t.revealed).length;
-      counter.textContent = hidden + " av 50 kvar att skrapa";
+      counter.textContent = (boardName ? boardName + " · " : "") + hidden + " av 50 kvar att skrapa";
       slumpa.disabled = hidden === 0;
       grid.replaceChildren(...board.tiles.map(tileEl));
       tonightBox.replaceChildren(...(board.tonight ? [tonightCard(board.tonight)] : []));
@@ -65,7 +68,7 @@
     }
 
     async function reload() {
-      board = await api("GET", "/api/board");
+      board = await api("GET", bapi("/board"));
       render();
     }
 
@@ -75,7 +78,7 @@
       busy = true;
       slumpa.disabled = true;
       try {
-        const { tile_id } = await api("POST", "/api/board/random");
+        const { tile_id } = await api("POST", bapi("/board/random"));
         const tile = board.tiles.find((t) => t.id === tile_id);
         const els = [...grid.querySelectorAll(".tile.is-hidden")];
         const target = grid.querySelector('[data-id="' + tile_id + '"]');
@@ -123,7 +126,7 @@
 
       function startReveal() {
         if (!revealing) {
-          revealing = api("POST", "/api/board/tiles/" + tile.id + "/reveal").then((r) => {
+          revealing = api("POST", bapi("/board/tiles/" + tile.id + "/reveal")).then((r) => {
             revealed = r;
             img.src = r.poster_large || r.film.poster || "";
             if (!img.src) card.querySelector(".scratch-loading").textContent = r.film.title;
@@ -270,10 +273,10 @@
       let f;
       try {
         if (ctx.tonight) {
-          const r = await api("GET", "/api/tonight");
+          const r = await api("GET", bapi("/tonight"));
           f = r.tonight;
         } else {
-          f = await api("GET", "/api/board/tiles/" + ctx.tile);
+          f = await api("GET", bapi("/board/tiles/" + ctx.tile));
         }
       } catch (e) {
         s.body.replaceChildren(h("p.alert", e.message));
@@ -385,7 +388,7 @@
     async function swapFlow(s, f, tileId) {
       s.body.replaceChildren(h("div.spinner"));
       let pool;
-      try { pool = (await api("GET", "/api/pool")).items; }
+      try { pool = (await api("GET", bapi("/pool"))).items; }
       catch (e) { s.body.replaceChildren(h("p.alert", e.message)); return; }
       let chosen = null;
       const go = h("button.btn", { type: "button", disabled: true }, "Byt till vald bubblare");
@@ -405,7 +408,7 @@
       const doSwap = async (id) => {
         go.disabled = rnd.disabled = true;
         try {
-          const r = await api("POST", "/api/board/tiles/" + tileId + "/swap", id ? { tmdb_id: id } : {});
+          const r = await api("POST", bapi("/board/tiles/" + tileId + "/swap"), id ? { tmdb_id: id } : {});
           haptic([20, 40, 80]);
           showTonight(s, r.tonight);
           reload();
@@ -419,7 +422,7 @@
       const kids = [h("h2.h2.sheet-title", "Byt ut ”" + f.title + "”"),
         h("p.overview", "”" + f.title + "” täcks över igen och flyttas till en ny dold plats. Den kan dyka upp en annan kväll. Välj en bubblare som blir kvällens film.")];
       if (!pool.length) {
-        kids.push(h("div.note", { style: "margin-top:16px" }, "Det finns inga bubblare. ", h("a", { href: "/bubblare" }, "Lägg till några först.")));
+        kids.push(h("div.note", { style: "margin-top:16px" }, "Det finns inga bubblare. ", h("a", { href: page("bubblare") }, "Lägg till några först.")));
       } else {
         kids.push(h("div.detail-actions", rnd), h("h3.h3", { style: "margin:22px 0 12px" }, "Eller välj själva"),
           h("div.grid-cards", cards), h("div.detail-actions", go));
@@ -429,7 +432,7 @@
     }
 
     async function openDetailInto(s, tileId) {
-      try { renderDetail(s, await api("GET", "/api/board/tiles/" + tileId), { tile: tileId }); }
+      try { renderDetail(s, await api("GET", bapi("/board/tiles/" + tileId)), { tile: tileId }); }
       catch (e) { s.close(); }
     }
 

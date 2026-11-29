@@ -1,18 +1,18 @@
 // Fas 1: private list with search, drag-and-drop ordering and lock.
 (function () {
   "use strict";
-  const { api, h, svg, ICON, toast, haptic, confirmSheet, poster, sub, searchBox, mount } = window.FK;
+  const { api, bapi, page, h, svg, ICON, toast, haptic, confirmSheet, poster, sub, searchBox, mount } = window.FK;
 
   mount(async (app) => {
-    let state = await api("GET", "/api/state");
-    let data = await api("GET", "/api/list");
+    let state = await api("GET", bapi("/state"));
+    let data = await api("GET", bapi("/list"));
     const MAIN = data.main_size;
 
     const search = searchBox({
       placeholder: "Sök film att lägga till…",
-      isAdded: (c) => c.in_list || data.items.some((i) => i.tmdb_id === c.tmdb_id),
+      isAdded: (c) => data.items.some((i) => i.tmdb_id === c.tmdb_id),
       onPick: async (c) => {
-        data = await api("POST", "/api/list", { tmdb_id: c.tmdb_id });
+        data = await api("POST", bapi("/list"), { tmdb_id: c.tmdb_id });
         renderList();
         toast("”" + c.title + "” tillagd");
       },
@@ -49,7 +49,7 @@
         const del = h("button.icon-btn", { type: "button", "aria-label": "Ta bort " + item.title }, svg(ICON.trash));
         del.addEventListener("click", async () => {
           try {
-            data = await api("DELETE", "/api/list/" + item.tmdb_id);
+            data = await api("DELETE", bapi("/list/" + item.tmdb_id));
             renderList();
           } catch (err) { toast(err.message, "error"); }
         });
@@ -71,7 +71,7 @@
       if (data.locked) {
         kids.push(h("div.note", h("strong", "Listan är låst. "),
           state.phase === "collect" ? "Avstämningen börjar när båda har låst. Den här sidan uppdateras av sig själv." : "Avstämningen är igång.",
-          state.phase !== "collect" ? h("div", { style: "margin-top:12px" }, h("a.btn", { href: "/avstamning" }, "Till avstämningen")) : null));
+          state.phase !== "collect" ? h("div", { style: "margin-top:12px" }, h("a.btn", { href: page("avstamning") }, "Till avstämningen")) : null));
       }
       if (!data.items.length) {
         kids.push(h("div.empty", "Listan är tom. Sök efter en film och tryck på plus."));
@@ -100,10 +100,10 @@
       const ok = await confirmSheet("Lås listan?", "Du kan inte ändra något efter att du har låst. De 25 översta blir dina huvudval.", "Lås", false);
       if (!ok) return;
       try {
-        state = await api("POST", "/api/list/lock");
-        data = await api("GET", "/api/list");
+        state = await api("POST", bapi("/list/lock"));
+        data = await api("GET", bapi("/list"));
         haptic([20, 40, 20]);
-        if (state.phase !== "collect") { location.href = "/avstamning"; return; }
+        if (state.phase !== "collect") { location.href = page("avstamning"); return; }
         renderList();
         poll();
       } catch (e) { toast(e.message, "error"); }
@@ -113,8 +113,8 @@
     function saveOrder(order) {
       clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => {
-        try { data = await api("PUT", "/api/list/order", { order }); }
-        catch (e) { toast(e.message, "error"); data = await api("GET", "/api/list"); renderList(); }
+        try { data = await api("PUT", bapi("/list/order"), { order }); }
+        catch (e) { toast(e.message, "error"); data = await api("GET", bapi("/list")); renderList(); }
       }, 350);
     }
 
@@ -186,8 +186,8 @@
       polling = true;
       setInterval(async () => {
         try {
-          const st = await api("GET", "/api/state");
-          if (st.phase !== "collect") location.href = "/avstamning";
+          const st = await api("GET", bapi("/state"));
+          if (st.phase !== "collect") location.href = page("avstamning");
         } catch (e) { /* keep polling */ }
       }, 15000);
     }

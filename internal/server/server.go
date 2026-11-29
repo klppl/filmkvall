@@ -61,7 +61,7 @@ func New(cfg config.Config, db *sql.DB) (*Server, error) {
 		},
 	}
 	s.assetV = staticVersion()
-	for _, p := range []string{"pick", "login", "samla", "avstamning", "bradet", "bubblare", "sedda"} {
+	for _, p := range []string{"pick", "login", "brader", "samla", "avstamning", "bradet", "bubblare", "sedda"} {
 		t, err := template.New("layout").Funcs(funcs).ParseFS(web.Templates, "templates/layout.html", "templates/"+p+".html")
 		if err != nil {
 			return nil, err
@@ -89,26 +89,42 @@ func (s *Server) Handler() http.Handler {
 
 	auth := func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, s.requireUser(h)) }
 	auth("GET /{$}", s.handleHome)
-	for _, p := range []string{"samla", "avstamning", "bradet", "bubblare", "sedda"} {
-		auth("GET /"+p, s.page(p))
+	auth("GET /brader", s.handleBoards)
+	auth("POST /brader", s.handleBoardCreate)
+	auth("GET /sedda", s.page("sedda"))
+	// Old single-board URLs lead to the same page on the current board.
+	for _, p := range boardPages {
+		auth("GET /"+p, s.handleOldPage(p))
 	}
 	auth("GET /img/{size}/{name}", s.handleImage)
 
 	auth("GET /api/me", s.handleAPIMe)
-	auth("GET /api/state", s.handleState)
 	auth("GET /api/search", s.handleSearch)
+	auth("GET /api/boards", s.handleAPIBoards)
 
-	auth("GET /api/list", s.handleList)
-	auth("POST /api/list", s.handleListAdd)
-	auth("DELETE /api/list/{id}", s.handleListRemove)
-	auth("PUT /api/list/order", s.handleListOrder)
-	auth("POST /api/list/lock", s.handleListLock)
+	// Everything under /b/{board}/ and /api/b/{board}/ requires membership.
+	b := func(pattern string, h http.HandlerFunc) {
+		method, path, _ := strings.Cut(pattern, " ")
+		auth(method+" "+path, s.withBoard(h))
+	}
+	b("GET /b/{board}", s.handleBoardHome)
+	b("GET /b/{board}/{$}", s.handleBoardHome)
+	for _, p := range boardPages {
+		b("GET /b/{board}/"+p, s.page(p))
+	}
 
-	auth("GET /api/recon", s.handleRecon)
-	auth("PUT /api/recon/proposals/{slot}", s.handlePropose)
-	auth("DELETE /api/recon/proposals/{slot}", s.handleUnpropose)
-	auth("POST /api/recon/submit", s.handleSubmit)
-	s.boardRoutes(auth)
+	b("GET /api/b/{board}/state", s.handleState)
+	b("GET /api/b/{board}/list", s.handleList)
+	b("POST /api/b/{board}/list", s.handleListAdd)
+	b("DELETE /api/b/{board}/list/{id}", s.handleListRemove)
+	b("PUT /api/b/{board}/list/order", s.handleListOrder)
+	b("POST /api/b/{board}/list/lock", s.handleListLock)
+
+	b("GET /api/b/{board}/recon", s.handleRecon)
+	b("PUT /api/b/{board}/recon/proposals/{slot}", s.handlePropose)
+	b("DELETE /api/b/{board}/recon/proposals/{slot}", s.handleUnpropose)
+	b("POST /api/b/{board}/recon/submit", s.handleSubmit)
+	s.boardRoutes(auth, b)
 
 	return s.withUser(sameOrigin(mux))
 }
@@ -175,11 +191,6 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 func (s *Server) render(w http.ResponseWriter, status int, page string, data map[string]any) {
 	data["App"] = config.AppName
 	data["V"] = s.assetV
-	if _, ok := data["Phase"]; !ok {
-		if st, err := s.Game.State(context.Background()); err == nil {
-			data["Phase"] = string(st.Phase)
-		}
-	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)

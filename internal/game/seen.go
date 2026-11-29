@@ -5,17 +5,20 @@ import (
 	"database/sql"
 )
 
-// watchable: a film can be marked as seen if it is revealed on the board or
-// has been tonight's film.
-func watchable(ctx context.Context, q queryer, tmdbID int64) (bool, error) {
-	return exists(ctx, q, `SELECT 1 FROM board_tiles WHERE tmdb_id = ? AND revealed_at IS NOT NULL
-		UNION SELECT 1 FROM tonight WHERE tmdb_id = ?`, tmdbID, tmdbID)
+// watchable: a film can be marked as seen if it is revealed on, or has been
+// tonight's film of, any board the user is a member of. Seen films and
+// ratings are global across boards.
+func watchable(ctx context.Context, q queryer, uid, tmdbID int64) (bool, error) {
+	return exists(ctx, q, `SELECT 1 FROM board_tiles t JOIN board_members m ON m.board_id = t.board_id AND m.user_id = ?
+			WHERE t.tmdb_id = ? AND t.revealed_at IS NOT NULL
+		UNION SELECT 1 FROM tonight t JOIN board_members m ON m.board_id = t.board_id AND m.user_id = ?
+			WHERE t.tmdb_id = ?`, uid, tmdbID, uid, tmdbID)
 }
 
 // MarkSeen records that the two have watched a film (idempotent).
 func (s *Service) MarkSeen(ctx context.Context, uid, tmdbID int64) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
-		ok, err := watchable(ctx, tx, tmdbID)
+		ok, err := watchable(ctx, tx, uid, tmdbID)
 		if err != nil {
 			return err
 		}

@@ -1,16 +1,16 @@
 // Fas 2: shared films, hidden proposals per slot, and the public draw.
 (function () {
   "use strict";
-  const { api, h, svg, ICON, toast, haptic, sheet, confirmSheet, poster, sub, searchBox, mount, reducedMotion } = window.FK;
+  const { api, bapi, page, h, svg, ICON, toast, haptic, sheet, confirmSheet, poster, sub, searchBox, mount, reducedMotion } = window.FK;
 
   mount(async (app) => {
-    let st = await api("GET", "/api/state");
+    let st = await api("GET", bapi("/state"));
     if (st.phase === "collect") {
       app.replaceChildren(h("div.note", h("strong", "Inte än. "), "Avstämningen börjar när båda har låst sina listor."),
-        h("p", { style: "margin-top:16px" }, h("a.btn-ghost", { href: "/samla" }, "Till min lista")));
+        h("p", { style: "margin-top:16px" }, h("a.btn-ghost", { href: page("samla") }, "Till min lista")));
       return;
     }
-    let r = await api("GET", "/api/recon");
+    let r = await api("GET", bapi("/recon"));
     let seenDraws = r.draws.length;
     render(false);
 
@@ -29,7 +29,7 @@
       if (r.draws.length) kids.push(drawsSection(animate));
       if (r.phase === "board") {
         kids.push(h("section.note", h("strong", "Brädet är klart. "), "50 dolda filmer väntar.",
-          h("div", { style: "margin-top:14px" }, h("a.btn", { href: "/bradet" }, "Till skrapbrädet"))));
+          h("div", { style: "margin-top:14px" }, h("a.btn", { href: page("bradet") }, "Till skrapbrädet"))));
       }
       app.replaceChildren(...kids);
     }
@@ -71,7 +71,7 @@
       const choose = async (c) => {
         err.hidden = true;
         try {
-          r = await api("PUT", "/api/recon/proposals/" + slot, { tmdb_id: c.tmdb_id });
+          r = await api("PUT", bapi("/recon/proposals/" + slot), { tmdb_id: c.tmdb_id });
           haptic(10);
           s.close();
           render(false);
@@ -101,7 +101,7 @@
       const ok = await confirmSheet("Skicka in?", "Dina förslag låses. När båda har skickat in lottas varje plats.", "Skicka in");
       if (!ok) return;
       try {
-        r = await api("POST", "/api/recon/submit");
+        r = await api("POST", bapi("/recon/submit"));
         haptic([15, 30, 15]);
         const fresh = r.draws.length > seenDraws;
         seenDraws = r.draws.length;
@@ -143,7 +143,7 @@
     setInterval(async () => {
       if (r.phase !== "reconcile" || !r.submitted) return;
       try {
-        const n = await api("GET", "/api/recon");
+        const n = await api("GET", bapi("/recon"));
         if (n.draws.length !== r.draws.length || n.phase !== r.phase || n.round !== r.round) {
           r = n;
           const fresh = r.draws.length > seenDraws;

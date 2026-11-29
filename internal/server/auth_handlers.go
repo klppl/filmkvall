@@ -131,29 +131,21 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
-// handleHome sends the user to the page for the current phase.
-func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
-	st, err := s.Game.State(r.Context())
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	dest := map[game.Phase]string{game.PhaseCollect: "/samla", game.PhaseReconcile: "/avstamning", game.PhaseBoard: "/bradet"}[st.Phase]
-	if dest == "" {
-		dest = "/samla"
-	}
-	http.Redirect(w, r, dest, http.StatusSeeOther)
-}
-
 var pageTitles = map[string]string{"samla": "Min lista", "avstamning": "Avstämning", "bradet": "Skrapbrädet",
-	"bubblare": "Bubblare", "sedda": "Sedda filmer"}
+	"bubblare": "Bubblare", "sedda": "Sedda filmer", "brader": "Bräden"}
 
 // page renders an app shell; data is loaded by the page script from the API.
+// Board pages run behind withBoard, so the board is in the context.
 func (s *Server) page(name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u, _ := UserFrom(r.Context())
-		s.render(w, http.StatusOK, name, map[string]any{"User": u, "Active": name, "Title": pageTitles[name],
-			"Script": name, "BodyClass": "page-" + name})
+		data := map[string]any{"User": u, "Active": name, "Title": pageTitles[name],
+			"Script": name, "BodyClass": "page-" + name}
+		if bd, ok := r.Context().Value(boardKey{}).(game.Board); ok {
+			data["Board"] = bd
+			data["Phase"] = string(bd.Phase)
+		}
+		s.render(w, http.StatusOK, name, data)
 	}
 }
 

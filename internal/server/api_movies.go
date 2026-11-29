@@ -84,16 +84,12 @@ func detail(m movies.Movie) movieDetail {
 	return d
 }
 
-type searchHit struct {
-	movieCard
-	InList bool `json:"in_list"`
-}
-
+// handleSearch is global (not tied to a board), so it says nothing about
+// anyone's lists; pages mark already-added films themselves.
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
-	u, _ := UserFrom(r.Context())
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if utf8.RuneCountInString(q) < 2 {
-		writeJSON(w, http.StatusOK, map[string]any{"results": []searchHit{}})
+		writeJSON(w, http.StatusOK, map[string]any{"results": []movieCard{}})
 		return
 	}
 	if utf8.RuneCountInString(q) > 100 {
@@ -109,20 +105,9 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadGateway, "Sökningen misslyckades. Försök igen.")
 		return
 	}
-	// Only the caller's own list is consulted.
-	mine := map[int64]bool{}
-	rows, err := s.DB.QueryContext(r.Context(), `SELECT tmdb_id FROM list_items WHERE user_id = ?`, u.ID)
-	if err == nil {
-		for rows.Next() {
-			var id int64
-			rows.Scan(&id)
-			mine[id] = true
-		}
-		rows.Close()
-	}
-	out := make([]searchHit, 0, len(res))
+	out := make([]movieCard, 0, len(res))
 	for _, m := range res {
-		out = append(out, searchHit{movieCard: card(m), InList: mine[m.TMDBID]})
+		out = append(out, card(m))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": out})
 }

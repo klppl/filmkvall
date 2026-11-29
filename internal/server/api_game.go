@@ -62,21 +62,23 @@ func (s *Server) cardOf(ctx context.Context, id int64) *movieCard {
 	return &c[0]
 }
 
-// handleState returns the global phase and only the caller's own status.
+// handleState returns the board's phase and only the caller's own status.
 // Whether the other person has locked is deliberately not exposed.
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
-	st, err := s.Game.State(r.Context())
+	bd := boardFrom(r.Context())
+	st, err := s.Game.State(r.Context(), bd.ID)
 	if err != nil {
 		handleErr(w, err)
 		return
 	}
-	locked, err := s.Game.Locked(r.Context(), u.ID)
+	locked, err := s.Game.Locked(r.Context(), bd.ID, u.ID)
 	if err != nil {
 		handleErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"board": map[string]any{"id": bd.ID, "name": bd.Name},
 		"phase": st.Phase, "round": st.Round, "slots": st.Slots,
 		"me": map[string]any{"name": u.Name, "slot": u.Slot, "locked": locked},
 	})
@@ -90,7 +92,8 @@ type listItem struct {
 
 func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
-	ids, err := s.Game.List(r.Context(), u.ID)
+	bd := boardFrom(r.Context())
+	ids, err := s.Game.List(r.Context(), bd.ID, u.ID)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -104,7 +107,7 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	for i, c := range cs {
 		items[i] = listItem{movieCard: c, Position: i, Main: i < game.MainSize}
 	}
-	locked, _ := s.Game.Locked(r.Context(), u.ID)
+	locked, _ := s.Game.Locked(r.Context(), bd.ID, u.ID)
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "locked": locked, "main_size": game.MainSize})
 }
 
@@ -119,7 +122,7 @@ func (s *Server) handleListAdd(w http.ResponseWriter, r *http.Request) {
 		handleErr(w, err)
 		return
 	}
-	if err := s.Game.Add(r.Context(), u.ID, b.TMDBID); err != nil {
+	if err := s.Game.Add(r.Context(), boardFrom(r.Context()).ID, u.ID, b.TMDBID); err != nil {
 		handleErr(w, err)
 		return
 	}
@@ -133,7 +136,7 @@ func pathID(r *http.Request, name string) int64 {
 
 func (s *Server) handleListRemove(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
-	if err := s.Game.Remove(r.Context(), u.ID, pathID(r, "id")); err != nil {
+	if err := s.Game.Remove(r.Context(), boardFrom(r.Context()).ID, u.ID, pathID(r, "id")); err != nil {
 		handleErr(w, err)
 		return
 	}
@@ -149,7 +152,7 @@ func (s *Server) handleListOrder(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "Ogiltig ordning.")
 		return
 	}
-	if err := s.Game.Reorder(r.Context(), u.ID, b.Order); err != nil {
+	if err := s.Game.Reorder(r.Context(), boardFrom(r.Context()).ID, u.ID, b.Order); err != nil {
 		handleErr(w, err)
 		return
 	}
@@ -158,7 +161,7 @@ func (s *Server) handleListOrder(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListLock(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
-	if err := s.Game.Lock(r.Context(), u.ID); err != nil {
+	if err := s.Game.Lock(r.Context(), boardFrom(r.Context()).ID, u.ID); err != nil {
 		handleErr(w, err)
 		return
 	}
@@ -178,7 +181,7 @@ type drawJSON struct {
 func (s *Server) handleRecon(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
 	ctx := r.Context()
-	v, err := s.Game.Recon(ctx, u.ID)
+	v, err := s.Game.Recon(ctx, boardFrom(ctx).ID, u.ID)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -236,7 +239,7 @@ func (s *Server) handlePropose(w http.ResponseWriter, r *http.Request) {
 		handleErr(w, err)
 		return
 	}
-	if err := s.Game.Propose(r.Context(), u.ID, slot, b.TMDBID); err != nil {
+	if err := s.Game.Propose(r.Context(), boardFrom(r.Context()).ID, u.ID, slot, b.TMDBID); err != nil {
 		handleErr(w, err)
 		return
 	}
@@ -250,7 +253,7 @@ func (s *Server) handleUnpropose(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "Ogiltig plats.")
 		return
 	}
-	if err := s.Game.Unpropose(r.Context(), u.ID, slot); err != nil {
+	if err := s.Game.Unpropose(r.Context(), boardFrom(r.Context()).ID, u.ID, slot); err != nil {
 		handleErr(w, err)
 		return
 	}
@@ -259,7 +262,7 @@ func (s *Server) handleUnpropose(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
-	if err := s.Game.Submit(r.Context(), u.ID); err != nil {
+	if err := s.Game.Submit(r.Context(), boardFrom(r.Context()).ID, u.ID); err != nil {
 		handleErr(w, err)
 		return
 	}

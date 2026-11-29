@@ -43,7 +43,11 @@ func Open(path string) (*sql.DB, error) {
 
 // Migrate applies every migrations/NNNN_name.sql not yet recorded, in order,
 // each in its own transaction.
-func Migrate(d *sql.DB) error {
+func Migrate(d *sql.DB) error { return MigrateTo(d, 1<<30) }
+
+// MigrateTo is Migrate limited to versions <= max (tests use it to build an
+// older schema with data before running the newer migrations).
+func MigrateTo(d *sql.DB, max int) error {
 	if _, err := d.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
 		version INTEGER PRIMARY KEY,
 		applied_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -65,7 +69,7 @@ func Migrate(d *sql.DB) error {
 		if err := d.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, v).Scan(&n); err != nil {
 			return err
 		}
-		if n > 0 {
+		if n > 0 || v > max {
 			continue
 		}
 		body, err := migrationFS.ReadFile(f)
