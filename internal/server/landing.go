@@ -47,7 +47,7 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{
 		"Title":       "Filmkväll – skrapa fram kvällens film",
 		"FullTitle":   true,
-		"Description": "Gör varsin hemlig topplista. Filmkväll blandar dem till ett skrapbräde av guld, och på filmkvällen skrapar ni fram filmen. Gratis, i webbläsaren.",
+		"Description": "Gör varsin hemlig topplista. Filmkväll lägger ihop dem till ett skrapbräde, och på filmkvällen skrapar ni fram filmen. Gratis, i webbläsaren.",
 		"BodyClass":   "is-landing", "Script": "landing",
 		"Signup": s.Cfg.Signup, "LoginURL": "/login",
 	}

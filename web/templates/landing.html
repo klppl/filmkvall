@@ -18,7 +18,7 @@
     <div class="ticket-face">
       <h1 id="lp-title">Skrapa fram kvällens film</h1>
       <p class="ticket-serial">Filmkväll · för två</p>
-      <p class="ticket-hook">Ni gör varsin hemlig topplista. Filmkväll blandar dem till ett skrapbräde av guld. På filmkvällen skrapar ni en ruta, och ingen behöver bestämma.</p>
+      <p class="ticket-hook">Ni gör varsin hemlig topplista. Filmkväll lägger ihop dem till ett skrapbräde. På filmkvällen skrapar ni en ruta, och ingen behöver bestämma.</p>
       <div class="ticket-actions">{{template "lp-cta" .}}</div>
       <p class="ticket-help">{{template "lp-help" .}}</p>
       <dl class="ticket-fields">
@@ -31,15 +31,16 @@
     <div class="ticket-perf" aria-hidden="true"></div>
     <a class="ticket-stub" href="#sa-funkar-det" aria-label="Se hur det funkar">
       <div class="stub-board" aria-hidden="true">
-        <i class="lp-tile" data-icon="horror"></i><i class="lp-tile" data-icon="comedy"></i>
+        <span class="stub-cap">Ert skrapbräde</span>
+        <i class="lp-tile" data-icon="scifi"></i>
         <i class="lp-tile lp-hook"><img alt="" src="/landing/img/7LEI8ulZzO5gy9Ww2NVCrKmHeDZ.jpg" width="342" height="513">
-          <svg viewBox="0 0 200 300" preserveAspectRatio="none"><defs><mask id="lp-hook-m" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="300"><rect width="200" height="300" fill="#fff"/><path d="M70 26 L188 14 L84 70 L192 62 L100 118 L190 124 L128 160" fill="none" stroke="#000" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/></mask></defs><rect width="200" height="300" fill="url(#lp-foil)" mask="url(#lp-hook-m)"/></svg>
+          <svg viewBox="0 0 200 300"><defs>
+            <mask id="lp-hook-rim" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="300"><rect width="200" height="300" fill="#fff"/><path d="M20 105 180 25M20 195 180 115M20 285 180 205" fill="none" stroke="#000" stroke-width="52" stroke-linecap="round"/></mask>
+            <mask id="lp-hook-m" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="300"><rect width="200" height="300" fill="#fff"/><path d="M20 105 180 25M20 195 180 115M20 285 180 205" fill="none" stroke="#000" stroke-width="60" stroke-linecap="round"/></mask>
+          </defs><rect width="200" height="300" fill="#f6e2a8" mask="url(#lp-hook-rim)"/><rect width="200" height="300" fill="url(#lp-foil)" mask="url(#lp-hook-m)"/></svg>
         </i>
-        <i class="lp-tile" data-icon="scifi"></i><i class="lp-tile" data-icon="drama"></i>
-        <i class="lp-tile" data-icon="thriller"></i><i class="lp-tile" data-icon="mystery"></i>
-        <i class="lp-tile" data-icon="action"></i><i class="lp-tile" data-icon="romance"></i>
-        <i class="lp-tile" data-icon="fantasy"></i><i class="lp-tile" data-icon="crime"></i>
-        <i class="lp-tile" data-icon="war"></i><i class="lp-tile" data-icon="comedy"></i>
+        <i class="lp-tile" data-icon="horror"></i>
+        <i class="lp-tile" data-icon="comedy"></i><i class="lp-tile" data-icon="thriller"></i><i class="lp-tile" data-icon="drama"></i>
       </div>
       <span class="stub-cta">Se hur det funkar <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg></span>
     </a>
@@ -55,9 +56,9 @@
 
       <article class="stub" data-step="0" aria-labelledby="st-1">
         <div class="stub-text">
-          <p class="stub-no">1 av 4</p>
+          <p class="stub-no">1 av 5</p>
           <h2 id="st-1">Var för sig, i hemlighet</h2>
-          <p>Du och den du ser film med lägger till filmer ni vill se och sorterar dem i den ordning ni helst vill. Ingen ser den andras lista.</p>
+          <p>Du och din filmkompis gör varsin topplista med filmer ni vill se. Ni ser inte varandras listor.</p>
         </div>
         <div class="demo demo-lists" aria-hidden="true">
           <div class="dl-col dl-du">
@@ -72,10 +73,10 @@
                 <li style="--i:4;--from:4;--to:4"><img alt="" src="/landing/img/tzGY49kseSE9QAKk47uuDGwnSCu.jpg" width="342" height="513"><span>The Thing</span></li>
               </ul>
             </div>
-            <span class="lp-stamp">{{template "lp-lock"}}Låst</span>
+            <span class="lp-stamp">Klar</span>
           </div>
-          <div class="dl-col dl-kim">
-            <b class="dl-who">Den andra</b>
+          <div class="dl-col dl-fk">
+            <b class="dl-who">Filmkompis</b>
             <div class="dl-list">
               <ol class="dl-ranks"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li></ol>
               <ul class="dl-rows">
@@ -86,62 +87,64 @@
                 <li class="dl-back" style="--i:4;--from:4;--to:4">{{template "lp-lock"}}</li>
               </ul>
             </div>
-            <p class="dl-note">Den andras lista syns inte för dig.</p>
-            <span class="lp-stamp">{{template "lp-lock"}}Låst</span>
+            <p class="dl-note">Dold för dig</p>
+            <span class="lp-stamp">Klar</span>
           </div>
         </div>
       </article>
 
       <article class="stub" data-step="1" aria-labelledby="st-2">
         <div class="stub-text">
-          <p class="stub-no">2 av 4</p>
-          <h2 id="st-2">Rättvist ihopslaget</h2>
-          <p>Filmer ni båda valt går rakt in. Valde ni samma film blir det en plats över, och då föreslår ni varsin film och slumpen avgör.</p>
+          <p class="stub-no">2 av 5</p>
+          <h2 id="st-2">Lika många var</h2>
+          <p>Toppen av era listor hamnar på brädet, lika många från var och en. Har ni valt samma film blir en ruta ledig, och då föreslår ni varsin film och lotten väljer.</p>
         </div>
         <div class="demo demo-draw" aria-hidden="true">
           <div class="dd-scene">
-            <span class="dd-label dd-l-du">Du</span><span class="dd-label dd-l-kim">Den andra</span>
-            <i class="dd-card is-m" style="--x0:2;--x1:8;--r:-6;--d:0;--xm:35"><img alt="" src="/landing/img/pEzNVQfdzYDzVK0XqxERIw2x2se.jpg" width="342" height="513" loading="lazy"></i>
-            <i class="dd-card" style="--x0:7.5;--x1:13.5;--r:-3;--d:1"><img alt="" src="/landing/img/sNjL6SqErDBE8OUZlrDLkexfsCj.jpg" width="342" height="513" loading="lazy"></i>
-            <i class="dd-card" style="--x0:13;--x1:19;--r:0;--d:2"><img alt="" src="/landing/img/tuGlQkqLxnodDSk6mp5c2wvxUEd.jpg" width="342" height="513" loading="lazy"></i>
-            <i class="dd-card is-m" style="--x0:18.5;--x1:24.5;--r:3;--d:3;--xm:52"><img alt="" src="/landing/img/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg" width="342" height="513" loading="lazy"></i>
-            <i class="dd-card" style="--x0:24;--x1:30;--r:6;--d:4"><img alt="" src="/landing/img/tzGY49kseSE9QAKk47uuDGwnSCu.jpg" width="342" height="513" loading="lazy"></i>
-            <i class="dd-card dd-down" style="--x0:63;--x1:57;--r:-6;--d:5"><b class="dd-flip"><span class="dd-back">{{template "lp-lock"}}</span></b></i>
-            <i class="dd-card dd-down is-m" style="--x0:68.5;--x1:62.5;--r:-3;--d:6;--xm:35"><b class="dd-flip"><span class="dd-back">{{template "lp-lock"}}</span><img alt="" src="/landing/img/pEzNVQfdzYDzVK0XqxERIw2x2se.jpg" width="342" height="513" loading="lazy"></b></i>
-            <i class="dd-card dd-down" style="--x0:74;--x1:68;--r:0;--d:7"><b class="dd-flip"><span class="dd-back">{{template "lp-lock"}}</span></b></i>
-            <i class="dd-card dd-down is-m" style="--x0:79.5;--x1:73.5;--r:3;--d:8;--xm:52"><b class="dd-flip"><span class="dd-back">{{template "lp-lock"}}</span><img alt="" src="/landing/img/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg" width="342" height="513" loading="lazy"></b></i>
-            <i class="dd-card dd-down" style="--x0:85;--x1:79;--r:6;--d:9"><b class="dd-flip"><span class="dd-back">{{template "lp-lock"}}</span></b></i>
-            <span class="dd-chip">Båda valde</span>
-            <span class="dd-slot">En plats över</span>
-            <i class="dd-prop dd-win"><img alt="" src="/landing/img/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg" width="342" height="513" loading="lazy"></i>
+            <span class="dd-label dd-l-du">Du</span><span class="dd-label dd-l-fk">Filmkompis</span>
+            <span class="dd-cap">Brädet · 6 rutor · 3 var</span>
+            <i class="dd-cell" style="--x:4;--y:37"></i><i class="dd-cell" style="--x:25.5;--y:37"></i><i class="dd-cell" style="--x:47;--y:37"></i>
+            <i class="dd-cell" style="--x:4;--y:68"></i><i class="dd-cell" style="--x:25.5;--y:68"></i><i class="dd-cell is-free" style="--x:47;--y:68"><span>Ledig ruta</span></i>
+            <i class="dd-card" style="--x0:0;--y0:7.5;--x1:4;--y1:37"><img alt="" src="/landing/img/pEzNVQfdzYDzVK0XqxERIw2x2se.jpg" width="342" height="513" loading="lazy"></i>
+            <i class="dd-card" style="--x0:15.2;--y0:7.5;--x1:25.5;--y1:37"><img alt="" src="/landing/img/sNjL6SqErDBE8OUZlrDLkexfsCj.jpg" width="342" height="513" loading="lazy"></i>
+            <i class="dd-card" style="--x0:30.4;--y0:7.5;--x1:47;--y1:37"><img alt="" src="/landing/img/tuGlQkqLxnodDSk6mp5c2wvxUEd.jpg" width="342" height="513" loading="lazy"></i>
+            <i class="dd-card dd-down" style="--x0:55.9;--y0:7.5;--x1:4;--y1:68"><b class="dd-flip"><span class="dd-back">{{template "lp-lock"}}</span></b></i>
+            <i class="dd-card dd-down" style="--x0:71.1;--y0:7.5;--x1:25.5;--y1:68"><b class="dd-flip"><span class="dd-back">{{template "lp-lock"}}</span></b></i>
+            <i class="dd-card dd-down is-m" style="--x0:86.3;--y0:7.5;--x1:4;--y1:37"><b class="dd-flip"><span class="dd-back">{{template "lp-lock"}}</span><img alt="" src="/landing/img/pEzNVQfdzYDzVK0XqxERIw2x2se.jpg" width="342" height="513" loading="lazy"></b></i>
+            <span class="dd-ring"><span class="dd-chip">Båda valde</span></span>
             <i class="dd-prop dd-lose"><img alt="" src="/landing/img/tjK063yCgaBAluVU72rZ6PKPH2l.jpg" width="342" height="513" loading="lazy"></i>
+            <i class="dd-prop dd-win"><img alt="" src="/landing/img/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg" width="342" height="513" loading="lazy"></i>
             <span class="dd-coin"><span>Lott</span></span>
-            <span class="dd-pot"><span class="dd-count">9</span><small>till brädet</small></span>
             <span class="dd-shelf">Reserv</span>
           </div>
-          <p class="dd-result">Parasite fick platsen. Big Fish blev reserv.</p>
+          <p class="dd-result">Parasite fick rutan. Big Fish blev reserv.</p>
         </div>
       </article>
 
       <article class="stub stub-peak" id="skrapet" data-step="2" aria-labelledby="st-3">
         <div class="stub-text">
-          <p class="stub-no">3 av 4</p>
+          <p class="stub-no">3 av 5</p>
           <div class="st-phase st-board">
-            <h2 id="st-3">Allt hamnar under guld</h2>
-            <p>Filmerna blandas och läggs på ett skrapbräde. Varje ruta visar bara genren, så ni vet ungefär vad ni får men inte vad.</p>
+            <h2 id="st-3">Varje film göms i en ruta</h2>
+            <p>Brädet blandas, och på varje skrapruta syns bara genren. Ni vet ungefär vad ni får, men inte vilken film.</p>
           </div>
           <div class="st-phase st-scratch">
             <h2 id="st-3b">Skrapa fram kvällens film</h2>
-            <p>Skrapa en ruta, eller tryck Slumpa. Under guldet finns filmen, med betyg, trailer och var den går att streama.</p>
+            <p>På filmkvällen skrapar ni en ruta, eller trycker på Slumpa. Där är kvällens film, med betyg, trailer och var den går att se.</p>
           </div>
         </div>
         <div class="demo demo-board">
           <div class="db-stage">
-            <div class="db-grid" aria-hidden="true">
-              <i class="lp-tile" data-icon="scifi"></i><i class="lp-tile" data-icon="horror"></i><i class="lp-tile" data-icon="comedy"></i><i class="lp-tile" data-icon="drama"></i><i class="lp-tile" data-icon="scifi"></i>
-              <i class="lp-tile" data-icon="thriller"></i><i class="lp-tile" data-icon="mystery"></i><i class="lp-tile db-pick" data-icon="action"></i><i class="lp-tile" data-icon="romance"></i><i class="lp-tile" data-icon="fantasy"></i>
-              <i class="lp-tile" data-icon="drama"></i><i class="lp-tile" data-icon="horror"></i><i class="lp-tile" data-icon="scifi"></i><i class="lp-tile" data-icon="crime"></i><i class="lp-tile" data-icon="comedy"></i>
-              <i class="lp-tile" data-icon="war"></i><i class="lp-tile" data-icon="action"></i><i class="lp-tile" data-icon="drama"></i><i class="lp-tile" data-icon="thriller"></i><i class="lp-tile" data-icon="scifi"></i>
+            <div class="db-board" aria-hidden="true">
+              <div class="db-grid">
+                <i class="lp-tile db-tile" data-icon="scifi" data-o0="1"><img alt="" src="/landing/img/pEzNVQfdzYDzVK0XqxERIw2x2se.jpg" width="342" height="513" loading="lazy"><b class="db-foil"></b></i>
+                <i class="lp-tile db-tile" data-icon="horror" data-o0="4"><b class="db-back">{{template "lp-lock"}}</b><b class="db-foil"></b></i>
+                <i class="lp-tile db-tile" data-icon="thriller" data-o0="6"><img alt="" src="/landing/img/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg" width="342" height="513" loading="lazy"><b class="db-foil"></b></i>
+                <i class="lp-tile db-tile db-pick" data-icon="action" data-o0="2"><img alt="" src="/landing/img/sNjL6SqErDBE8OUZlrDLkexfsCj.jpg" width="342" height="513" loading="lazy"><b class="db-foil"></b></i>
+                <i class="lp-tile db-tile" data-icon="comedy" data-o0="5"><b class="db-back">{{template "lp-lock"}}</b><b class="db-foil"></b></i>
+                <i class="lp-tile db-tile" data-icon="scifi" data-o0="3"><img alt="" src="/landing/img/tuGlQkqLxnodDSk6mp5c2wvxUEd.jpg" width="342" height="513" loading="lazy"><b class="db-foil"></b></i>
+              </div>
+              <p class="db-cap">Bara genren syns</p>
             </div>
             <div class="ds-card">
               <img alt="" src="/landing/img/sNjL6SqErDBE8OUZlrDLkexfsCj.jpg" width="342" height="513" loading="lazy">
@@ -168,21 +171,34 @@
 
       <article class="stub" data-step="3" aria-labelledby="st-4">
         <div class="stub-text">
-          <p class="stub-no">4 av 4</p>
-          <h2 id="st-4">Inte sugen? Byt.<small>Betygen syns när ni båda röstat.</small></h2>
-          <p>Passar filmen inte ikväll kan ni byta den mot en reserv. Efteråt sätter ni varsitt betyg från 1 till 10, och ingen ser den andras förrän båda har satt sitt.</p>
+          <p class="stub-no">4 av 5</p>
+          <h2 id="st-4">Inte rätt film ikväll? Byt.</h2>
+          <p>Byt mot en av era reserver. Filmen ni hoppade över göms i en ny ruta på brädet.</p>
         </div>
-        <div class="demo demo-after" aria-hidden="true">
-          <div class="da-left">
-            <div class="da-card">
-              <i class="da-out"><img alt="" src="/landing/img/sNjL6SqErDBE8OUZlrDLkexfsCj.jpg" width="342" height="513" loading="lazy"><b class="da-foil"></b></i>
-              <i class="da-in"><img alt="" src="/landing/img/tjK063yCgaBAluVU72rZ6PKPH2l.jpg" width="342" height="513" loading="lazy"></i>
-            </div>
+        <div class="demo demo-swap" aria-hidden="true">
+          <div class="da-scene">
+            <i class="da-card"></i>
             <span class="da-btn"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>Byt mot reserv</span>
+            <span class="da-stack"><i class="da-back"><img alt="" src="/landing/img/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg" width="342" height="513" loading="lazy"></i><small>Reserver</small></span>
+            <i class="lp-tile da-out" data-icon="action"><img alt="" src="/landing/img/sNjL6SqErDBE8OUZlrDLkexfsCj.jpg" width="342" height="513" loading="lazy"><b class="da-foil"></b></i>
+            <small class="da-cap">Tillbaka i en ny ruta</small>
+            <i class="da-in"><img alt="" src="/landing/img/tjK063yCgaBAluVU72rZ6PKPH2l.jpg" width="342" height="513" loading="lazy"></i>
+            <span class="lp-stamp da-stamp"><small>Kvällens film:</small> Big Fish</span>
           </div>
+        </div>
+      </article>
+
+      <article class="stub" data-step="4" aria-labelledby="st-5">
+        <div class="stub-text">
+          <p class="stub-no">5 av 5</p>
+          <h2 id="st-5">Betyg i hemlighet</h2>
+          <p>När filmen är slut ger ni den varsitt betyg från 1 till 10. Ni ser varandras först när båda har satt sitt.</p>
+        </div>
+        <div class="demo demo-rate" aria-hidden="true">
+          <img class="dr-thumb" alt="" src="/landing/img/tjK063yCgaBAluVU72rZ6PKPH2l.jpg" width="342" height="513" loading="lazy">
           <div class="dr-scores">
             <div class="dr-score dr-du"><b><span class="dr-hidden">?</span><span class="dr-shown">8</span></b><small>Du</small></div>
-            <div class="dr-score dr-kim"><b><span class="dr-hidden">?</span><span class="dr-shown">9</span></b><small>Den andra</small></div>
+            <div class="dr-score dr-fk"><b><span class="dr-hidden">?</span><span class="dr-shown">9</span></b><small>Filmkompis</small><span class="dr-wait">Väntar</span></div>
             <div class="dr-score dr-avg"><b><span class="dr-hidden">–</span><span class="dr-shown">8,5</span></b><small>Snitt</small></div>
           </div>
         </div>
@@ -201,18 +217,18 @@
     <h2 id="faq-title">Bra att veta</h2>
     <details><summary>Kostar det något?</summary><p>Nej. Inga annonser, inga betalningar.</p></details>
     <details><summary>Måste jag ladda ner en app?</summary><p>Nej, allt funkar i webbläsaren på mobilen eller datorn. Vill du kan du lägga den på hemskärmen.</p></details>
-    <details><summary>Ser den andra min lista?</summary><p>Nej. Medan ni bygger listorna ser ingen den andras. Det enda som syns är filmer ni båda valt, och efter skrapet kan ni se vem som valde filmen.</p></details>
-    <details><summary>Tänk om vi inte gillar filmen?</summary><p>Byt den mot en reserv. Filmen läggs tillbaka under guldet på en ny plats.</p></details>
+    <details><summary>Kan min filmkompis se min lista?</summary><p>Nej. Era listor är hemliga. Det enda ni ser av varandras är filmer ni båda valt, och efter skrapet kan ni se vem som valde filmen.</p></details>
+    <details><summary>Tänk om vi inte gillar filmen?</summary><p>Byt den mot en av era reserver. Filmen ni hoppade över göms i en ny ruta på brädet.</p></details>
     <details><summary>Kan vi bestämma vad som hamnar på brädet?</summary><p>Den som skapar brädet väljer hur många filmer det ska vara, från 10 till 100, och kan låsa det till vissa genrer, till exempel bara skräck.</p></details>
-    <details><summary>Hur kommer vi igång?</summary><p>En av er skapar ett bräde och skickar inbjudan som länk eller QR-kod. Den andra öppnar länken och går med.</p></details>
+    <details><summary>Hur kommer vi igång?</summary><p>En av er skapar ett bräde och skickar inbjudan som länk eller QR-kod. Din filmkompis öppnar länken och går med.</p></details>
   </div>
 </section>
 
 <section class="lp-close" aria-labelledby="close-title">
   <div class="ticket ticket-close">
     <div class="ticket-face">
-      <h2 id="close-title">Ikväll bestämmer guldet</h2>
-      <p class="ticket-hook">{{if .Invite}}{{if .Invite.Inviter}}{{.Invite.Inviter}} väntar på dig i{{else}}Någon väntar på dig i{{end}} {{.Invite.BoardName}}.{{else if eq .Signup "open"}}Skapa ett bräde, skicka länken till den du ser film med, och börja lägga till filmer.{{else if eq .Signup "invite"}}Har du fått en länk? Öppna den. Har du en kod? Skapa ett konto.{{else}}Har du ett konto? Logga in och skrapa fram kvällens film.{{end}}</p>
+      <h2 id="close-title">Slipp välja film ikväll</h2>
+      <p class="ticket-hook">{{if .Invite}}{{if .Invite.Inviter}}{{.Invite.Inviter}} väntar på dig i{{else}}Någon väntar på dig i{{end}} {{.Invite.BoardName}}.{{else if eq .Signup "open"}}Skapa ett bräde, skicka länken till din filmkompis och börja lägga till filmer.{{else if eq .Signup "invite"}}Har du fått en länk? Öppna den. Har du en kod? Skapa ett konto.{{else}}Har du ett konto? Logga in och skrapa fram kvällens film.{{end}}</p>
       <div class="ticket-actions">{{template "lp-cta" .}}</div>
     </div>
     <div class="ticket-perf" aria-hidden="true"></div>

@@ -2,9 +2,10 @@
 // or when a stub would not fit the screen) the roll is a plain stack in
 // document flow. When the roll runs, scrolling sets each stub's --q (its
 // demo, 0..1) and --t (the tear, 0..1) plus a few named phases. Step 3 is
-// the peak: a time-based deal, a tile that lifts into a scratch card, and
-// a real scratch (FKScratch, shared with the board) with "Skrapa åt mig"
-// as the keyboard route.
+// the peak: the six-ruta board from step 2 is covered and shuffled (time
+// based), one ruta lifts into a scratch card, and a real scratch
+// (FKScratch, shared with the board) with "Skrapa åt mig" as the keyboard
+// route.
 (function () {
   "use strict";
 
@@ -34,9 +35,8 @@
   }
 
   // Genre icons on the foil tiles.
-  document.querySelectorAll(".lp-tile[data-icon]").forEach((el, j) => {
+  document.querySelectorAll(".lp-tile[data-icon]").forEach((el) => {
     if (window.genreSVG) el.appendChild(window.genreSVG(el.dataset.icon));
-    el.style.setProperty("--rz", ((j * 37) % 30) - 15 + "deg");
   });
 
   // A poster that fails (also before this script ran) leaves its dark frame
@@ -49,19 +49,22 @@
 
   const roll = lp.querySelector(".lp-roll");
   const stubs = roll ? [...roll.querySelectorAll(".stub")] : [];
-  if (!roll || stubs.length !== 4) return;
+  if (!roll || stubs.length !== 5) return;
 
   // Each stub's share of the roll; the peak gets the extra hold.
-  const WEIGHT = [1, 1.15, 1.6, 0.75];
+  const WEIGHT = [1, 1.3, 1.6, 0.7, 0.6];
   const START = WEIGHT.map((_, i) => WEIGHT.slice(0, i).reduce((a, b) => a + b, 0));
   const TOTAL = WEIGHT.reduce((a, b) => a + b, 0);
   const DEMO = 0.7; // share of a plain stub spent on its demo before the tear
 
-  // ---- Step 3: board, lift, scratch ----
+  // ---- Step 3: cover, shuffle, lift, scratch ----
   const peak = stubs[2];
   const demo = peak.querySelector(".demo-board");
   const grid = demo.querySelector(".db-grid");
   const pick = grid.querySelector(".db-pick");
+  const tiles = [...grid.querySelectorAll(".db-tile")];
+  const at0 = (n) => tiles.find((el) => el.dataset.o0 === String(n));
+  const cap = demo.querySelector(".db-cap");
   const card = demo.querySelector(".ds-card");
   const canvas = card.querySelector("canvas");
   const ui = demo.querySelector(".ds-ui");
@@ -69,44 +72,76 @@
   const again = demo.querySelector(".ds-again");
   const live = demo.querySelector(".ds-live");
   const hint = demo.querySelector(".ds-hint");
-  let deal = 0; // 0 not dealt, 1 dealing, 2 dealt
-  let dealAnims = [];
+  let cover = 0; // 0 board as step 2 left it, 1 covering, 2 covered and shuffled
+  let coverAnims = [], coverTimers = [];
   let autoArmed = true, dust = 0;
 
-  function dealNow() { // the dealt board at once (fast skip, reduced motion)
-    dealAnims.forEach((a) => a.finish());
-    dealAnims = [];
-    grid.classList.remove("is-waiting", "is-glint");
-    deal = 2;
+  // The markup is the final, shuffled board; before the cover the rutor sit
+  // in step 2's order (data-o0) with their posters showing.
+  function preCover() {
+    tiles.forEach((el) => { el.style.order = el.dataset.o0; });
+    grid.classList.add("is-waiting");
   }
-  function startDeal() {
-    if (deal) return;
-    if (reduce() || !grid.animate) { dealNow(); return; }
-    deal = 1;
-    grid.classList.remove("is-waiting");
-    const tiles = [...grid.querySelectorAll(".lp-tile")];
-    const gx = grid.offsetWidth / 2, gy = grid.offsetHeight + 60;
-    tiles.forEach((el, j) => {
-      const dx = gx - (el.offsetLeft + el.offsetWidth / 2), dy = gy - (el.offsetTop + el.offsetHeight / 2);
-      const rz = el.style.getPropertyValue("--rz") || "0deg";
-      dealAnims.push(el.animate([
-        { transform: `translate(${dx}px, ${dy}px) rotate(${rz}) scale(.55)`, opacity: 0 },
-        { transform: `translate(${dx * 0.5}px, ${dy * 0.5}px) rotate(calc(${rz} * .5)) scale(.85)`, opacity: 1, offset: 0.4 },
-        { transform: "translate(0, 4px) rotate(0) scale(1.02)", offset: 0.82 },
-        { transform: "none", opacity: 1 },
-      ], { duration: 260, delay: j * 35, easing: "cubic-bezier(.3,.7,.4,1)", fill: "backwards" }));
-      const ic = el.querySelector("svg");
-      if (ic) dealAnims.push(ic.animate([{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }], { duration: 260, delay: j * 35, fill: "backwards" }));
+  function coverNow() { // the covered, shuffled board at once (fast skip, reduced motion)
+    coverAnims.forEach((a) => a.cancel());
+    coverTimers.forEach(clearTimeout);
+    coverAnims = [];
+    coverTimers = [];
+    tiles.forEach((el) => { el.style.order = ""; el.classList.remove("is-moving"); });
+    grid.classList.remove("is-waiting", "is-glint");
+    cover = 2;
+    measureCard();
+  }
+  // FLIP: swap two rutor in the grid order, then fly each from its old spot.
+  function swap(a, b) {
+    const from = new Map([a, b].map((el) => [el, [el.offsetLeft, el.offsetTop]]));
+    const o = a.style.order;
+    a.style.order = b.style.order;
+    b.style.order = o;
+    from.forEach(([x, y], el) => {
+      const dx = x - el.offsetLeft, dy = y - el.offsetTop;
+      el.classList.add("is-moving");
+      const anim = el.animate([
+        { transform: `translate(${dx}px, ${dy}px)` },
+        { transform: `translate(${dx / 2}px, ${dy / 2 - 8}px) scale(1.08)`, boxShadow: "0 22px 26px -10px rgba(0,0,0,.95)", offset: 0.5 },
+        { transform: "none" },
+      ], { duration: 320, easing: "cubic-bezier(.45,0,.25,1)" });
+      coverAnims.push(anim);
+      anim.onfinish = () => el.classList.remove("is-moving");
     });
-    const last = dealAnims[dealAnims.length - 1];
-    last.onfinish = () => {
-      if (deal !== 1) return;
-      deal = 2;
-      dealAnims = [];
+  }
+  function startCover() {
+    if (cover) return;
+    if (reduce() || !grid.animate) { coverNow(); return; }
+    cover = 1;
+    const later = (ms, fn) => coverTimers.push(setTimeout(fn, ms));
+    const reading = [...tiles].sort((a, b) => a.dataset.o0 - b.dataset.o0);
+    // A beat with the posters showing, then the foil wipes down over each.
+    later(250, () => {
+      grid.classList.remove("is-waiting");
+      reading.forEach((el, j) => {
+        coverAnims.push(el.querySelector(".db-foil").animate(
+          [{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0% 0)" }],
+          { duration: 180, delay: j * 80, easing: "cubic-bezier(.3,.7,.4,1)", fill: "backwards" }));
+        const ic = el.querySelector("svg");
+        if (ic) coverAnims.push(ic.animate(
+          [{ opacity: 0, transform: "scale(1.35)" }, { opacity: 1, transform: "none" }],
+          { duration: 160, delay: j * 80 + 170, easing: "cubic-bezier(.3,1.4,.5,1)", fill: "backwards" }));
+      });
+      coverAnims.push(cap.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 600, fill: "backwards" }));
+    });
+    later(1150, () => swap(pick, at0(4)));
+    later(1530, () => swap(at0(6), at0(3)));
+    later(1900, () => {
+      if (cover !== 1) return;
+      cover = 2;
+      coverAnims = [];
+      coverTimers = [];
+      measureCard();
       grid.classList.add("is-glint");
       setTimeout(() => grid.classList.remove("is-glint"), 1000);
       schedule();
-    };
+    });
   }
 
   // Where the picked tile sits relative to the card's own place: the card
@@ -277,13 +312,12 @@
     lp.classList.remove("lp-motion");
     clearFit();
     clearWritten();
-    dealNow();
+    coverNow();
     stubs.forEach((s) => { s.inert = false; s.style.visibility = ""; s.removeAttribute("tabindex"); });
     peak.classList.add("is-scratch", "is-live");
     demo.classList.add("is-lifting");
     ui.inert = false;
     set(demo, "--lift", 1);
-    count.textContent = "9";
     stickyState();
   }
   function toRolling() {
@@ -294,7 +328,7 @@
     if (!fits()) { toStatic(); return; }
     rolling = true;
     stubs.forEach((s) => s.setAttribute("tabindex", "-1"));
-    if (deal === 0) grid.classList.add("is-waiting");
+    if (cover === 0) preCover();
     update();
   }
   function chooseMode() {
@@ -318,9 +352,8 @@
   });
 
   // ---- The roll ----
-  const s0 = stubs[0], s1 = stubs[1], s3 = stubs[3];
-  const count = s1.querySelector(".dd-count");
-  const scores = [...s3.querySelectorAll(".dr-score")];
+  const ddCards = [...stubs[1].querySelectorAll(".dd-card")];
+  const scores = [...stubs[4].querySelectorAll(".dr-score")];
   let front = 0, inertSet = false;
 
   let raf = 0;
@@ -337,13 +370,13 @@
       let q, ti;
       if (i === 2) {
         q = clamp(local);
-        if (local > -0.1) startDeal();
-        if (deal !== 2 && local > 0.14) dealNow(); // a fast skip lands on the dealt board
-        set(peak, "--pulse", deal === 2 ? bump(ramp(local, 0.04, 0.16)) : 0);
-        const lift = deal === 2 ? ease(ramp(local, 0.14, 0.3)) : 0;
+        if (local > -0.1) startCover();
+        if (cover !== 2 && local > 0.18) coverNow(); // a fast skip lands on the covered board
+        set(peak, "--pulse", cover === 2 ? bump(ramp(local, 0.1, 0.2)) : 0);
+        const lift = cover === 2 ? ease(ramp(local, 0.18, 0.32)) : 0;
         set(demo, "--lift", lift);
         demo.classList.toggle("is-lifting", lift > 0);
-        const ph = ramp(local, 0.2, 0.3);
+        const ph = ramp(local, 0.24, 0.32);
         set(peak, "--ph", ph);
         peak.classList.toggle("is-scratch", ph > 0.5);
         if (local < 0.5) autoArmed = true;
@@ -374,26 +407,36 @@
         set(s, "--m", m);
         set(s, "--ml", bump(m));
       } else if (i === 1) {
-        set(s, "--a", ease(ramp(q, 0, 0.14)));
-        set(s, "--fm", ease(ramp(q, 0.12, 0.26)));
-        set(s, "--chip", ramp(q, 0.24, 0.3));
-        const b = ramp(q, 0.34, 0.5);
-        set(s, "--b", b);
-        set(s, "--c1", ease(ramp(q, 0.52, 0.6)));
-        const spin = ramp(q, 0.6, 0.76);
+        // Lists drop in; Du's three fly to the top row, Filmkompis's to the
+        // bottom, the shared one flips and lands on Du's; the draw fills the
+        // ledig ruta.
+        set(s, "--a", ease(ramp(q, 0, 0.12)));
+        ddCards.forEach((c, k) => {
+          const a0 = k < 3 ? 0.12 + k * 0.05 : 0.32 + (k - 3) * 0.05;
+          const f = ease(ramp(q, a0, a0 + 0.1));
+          set(c, "--f", f);
+          set(c, "--h", bump(f));
+          if (k === 5) set(c, "--fl", ease(ramp(f, 0.3, 0.75)));
+        });
+        set(s, "--chip", ramp(q, 0.5, 0.55));
+        set(s, "--free", ramp(q, 0.5, 0.56));
+        set(s, "--c1", ease(ramp(q, 0.52, 0.66)));
+        const spin = ramp(q, 0.66, 0.8);
         set(s, "--coin", spin > 0 && spin < 1 ? Math.max(0.08, Math.abs(Math.cos(spin * Math.PI * 5))) : 1);
         set(s, "--hop", bump(spin));
-        const c2 = ease(ramp(q, 0.78, 0.9));
-        set(s, "--c2", c2);
-        set(s, "--res", ramp(q, 0.88, 0.96));
-        const n = String(Math.round(clamp(b * 1.6 - 0.54) * 8) + (c2 > 0.7 ? 1 : 0));
-        if (count.textContent !== n) count.textContent = n;
+        set(s, "--c2", ease(ramp(q, 0.8, 0.92)));
+        set(s, "--res", ramp(q, 0.92, 1));
       } else if (i === 3) {
         set(s, "--press", bump(ramp(q, 0.04, 0.14)));
-        set(s, "--cover", ease(ramp(q, 0.12, 0.22)));
-        set(s, "--out", ease(ramp(q, 0.22, 0.34)));
-        set(s, "--in", ease(ramp(q, 0.3, 0.44)));
-        [[0.55, 0.62], [0.66, 0.73], [0.78, 0.85]].forEach(([a, b2], k) => set(scores[k], "--r", ease(ramp(q, a, b2))));
+        set(s, "--cover", ease(ramp(q, 0.14, 0.26)));
+        set(s, "--out", ease(ramp(q, 0.26, 0.4)));
+        const inn = ease(ramp(q, 0.4, 0.56));
+        set(s, "--in", inn);
+        set(s, "--lift4", bump(inn));
+        set(s, "--stamp", ease(ramp(q, 0.56, 0.66)));
+      } else if (i === 4) {
+        [[0.1, 0.22], [0.5, 0.62], [0.7, 0.82]].forEach(([a, b2], k) => set(scores[k], "--r", ease(ramp(q, a, b2))));
+        set(s, "--w", ramp(q, 0.2, 0.24) * (1 - ramp(q, 0.48, 0.52)));
       }
     });
 
@@ -443,7 +486,7 @@
 
   reduceMQ.addEventListener("change", () => {
     if (reduce()) {
-      dealNow();
+      coverNow();
       card.querySelectorAll(".ds-dust").forEach((d) => d.remove());
       dust = 0;
       toStatic();

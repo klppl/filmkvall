@@ -98,6 +98,16 @@ func TestLandingIsForPlayers(t *testing.T) {
 	if !strings.Contains(page, `href="/om"`) || !strings.Contains(page, "Filmdata och bilder från TMDB") {
 		t.Fatal("footer: /om and the TMDB line")
 	}
+	// The v2 copy deck: one word for the other person, the cause before the
+	// draw, and the visitor's benefit as the close. Retired words stay off.
+	for _, want := range []string{"Filmkompis", "din filmkompis", "Lika många var", "Ledig ruta", "Varje film göms i en ruta", "Inte rätt film ikväll? Byt.", "Betyg i hemlighet", "Slipp välja film ikväll", "Ert skrapbräde", "1 av 5", "5 av 5"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("landing copy missing %q", want)
+		}
+	}
+	if m := regexp.MustCompile(`(?i)den andra|den andras|\bKim\b|guldet|av guld|under guld|motspelare|bubblare|röstat|Rättvist ihopslaget|Låst`).FindString(page); m != "" {
+		t.Errorf("retired landing word %q", m)
+	}
 	// The scratch card has a keyboard route and a live region.
 	if !strings.Contains(page, `<button type="button" class="ds-btn ds-auto" hidden>Skrapa åt mig</button>`) || !strings.Contains(page, `role="status"`) {
 		t.Fatal("scratch needs Skrapa åt mig and a live region")

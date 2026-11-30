@@ -1,5 +1,7 @@
 # Startsidan: UX- och flödesspec
 
+Amended by `docs/landing-ux-plan-v2.md`.
+
 Build spec for `GET /` (not logged in). It replaces the current landing's audience, CTAs, step flow and run-it-yourself section. It keeps the visual world from `DESIGN.md` and the ticket-roll form. Copy is Swedish; rationale is English. The builder must also update `.impeccable/surfaces/web-templates-landing-html.md` (audience, job, story, first viewport) and the Ticket section of `DESIGN.md` to match.
 
 Status: decided. Where this spec says "must", it is not a suggestion.
