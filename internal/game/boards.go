@@ -114,7 +114,7 @@ func (b BoardSummary) Done() bool {
 func (b BoardSummary) Status() string {
 	switch {
 	case b.Phase == PhaseCollect && b.Waiting():
-		return "Väntar på motspelare"
+		return "Väntar på filmkompis"
 	case b.Phase == PhaseCollect:
 		return "Samlar"
 	case b.Phase == PhaseReconcile:

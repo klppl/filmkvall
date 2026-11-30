@@ -31,9 +31,9 @@
         }
         const scores = it.both
           ? h("div.seen-scores", h("span.seen-score", h("b", String(it.mine)), "du"),
-            h("span.seen-score", h("b", String(it.theirs)), seen.other_name || "den andra"),
+            h("span.seen-score", h("b", String(it.theirs)), seen.other_name || "Filmkompis"),
             h("span.seen-score", h("b", ((it.mine + it.theirs) / 2).toLocaleString("sv-SE")), "snitt"))
-          : h("p.muted", { style: "margin:8px 0 0;font-size:13px" }, it.mine ? "Väntar på " + (seen.other_name || "den andra") + "s betyg." : "Sätt ditt betyg – det är hemligt tills båda har betygsatt.");
+          : h("p.muted", { style: "margin:8px 0 0;font-size:13px" }, it.mine ? (seen.other_name ? "Väntar på " + seen.other_name + "s betyg." : "Väntar på din filmkompis betyg.") : "Sätt ditt betyg – det är hemligt tills båda har betygsatt.");
         return h("article.seen-item", poster(it, "thumb"),
           h("div", h("h3.h3", it.title), h("p.muted", { style: "margin:2px 0 10px;font-size:13px" }, (it.year ? it.year + " · " : "") + "sedd " + fmtDate(it.seen_at)),
             row, scores));

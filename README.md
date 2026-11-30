@@ -9,13 +9,13 @@ På filmkvällen skrapar ni fram en, och det är den ni ser.
 
 ![Skrapbrädet](docs/screenshots/bradet.jpg)
 
-- **Hemliga listor.** Ingen ser den andras val.
+- **Hemliga listor.** Du och din filmkompis ser inte varandras listor.
 - **Rättvis lottning.** Gemensamma filmer går direkt in. Resten avgörs med lottdragning.
 - **Skrapa på riktigt.** Med fingret eller musen, eller tryck *Slumpa*.
 - **Allt inför kvällen.** Betyg, svenska streamingtjänster, trailer och vem som valde filmen.
-- **Byt ut.** Inte sugen? Ta en bubblare i stället.
-- **Flera bräden.** Ett med partnern, ett med kompisarna. Varje bräde har egna listor, lottning och bubblare, och kan ha egen storlek (10–100 filmer), genrelås och genrekrav.
-- **Bjud in med länk eller QR-kod.** Den som skapar ett bräde får en inbjudan att skicka till sin motspelare.
+- **Byt ut.** Inte rätt film ikväll? Ta en reserv i stället.
+- **Flera bräden.** Ett med partnern, ett med kompisarna. Varje bräde har egna listor, lottning och reserver, och kan ha egen storlek (10–100 filmer), genrelås och genrekrav.
+- **Bjud in med länk eller QR-kod.** Den som skapar ett bräde får en inbjudan att skicka till sin filmkompis.
 - **Blinda betyg.** Era betyg syns först när båda har röstat.
 
 | | |

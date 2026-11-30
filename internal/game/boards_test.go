@@ -387,7 +387,7 @@ func TestBoardStatus(t *testing.T) {
 		want string
 		done bool
 	}{
-		{BoardSummary{Board: Board{State: State{Phase: PhaseCollect}, Members: 1}}, "Väntar på motspelare", false},
+		{BoardSummary{Board: Board{State: State{Phase: PhaseCollect}, Members: 1}}, "Väntar på filmkompis", false},
 		{BoardSummary{Board: Board{State: State{Phase: PhaseCollect}, Members: 2}}, "Samlar", false},
 		{BoardSummary{Board: Board{State: State{Phase: PhaseCollect}, Members: 2}, Locked: true}, "Samlar", false},
 		{BoardSummary{Board: Board{State: State{Phase: PhaseReconcile}}}, "Lottning", false},

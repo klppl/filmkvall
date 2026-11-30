@@ -1,12 +1,12 @@
 {{define "content"}}
 <section class="head">
   <h1 class="h1">Min lista</h1>
-  <p class="lede">Bara du ser den här listan. De {{.Board.Main}} översta är dina huvudval. Allt under hamnar som bubblare.</p>
+  <p class="lede">Bara du ser den här listan. De {{.Board.Main}} översta är dina huvudval. Allt under blir reserver.</p>
   <p class="rules-line">{{.Board.Name}} · {{.Board.RulesText}}</p>
 </section>
 {{if .Board.Waiting}}
 <section class="note waiting-card" aria-labelledby="invite-heading">
-  <h2 class="h3" id="invite-heading">Väntar på motspelare</h2>
+  <h2 class="h3" id="invite-heading">Väntar på din filmkompis</h2>
   {{with .Invite}}{{template "invite-panel" .}}{{else}}<p class="invite-text">Du kan redan börja på din lista. Lottningen startar när ni båda har låst.</p>{{end}}
 </section>
 {{end}}

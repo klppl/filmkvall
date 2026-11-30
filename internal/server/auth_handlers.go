@@ -281,7 +281,7 @@ func displayNameMsg(err error) string {
 // ---- pages ----
 
 var pageTitles = map[string]string{"samla": "Min lista", "avstamning": "Avstämning", "bradet": "Skrapbrädet",
-	"bubblare": "Bubblare", "sedda": "Sedda filmer", "brader": "Bräden", "installningar": "Inställningar"}
+	"bubblare": "Reserver", "sedda": "Sedda filmer", "brader": "Bräden", "installningar": "Inställningar"}
 
 // page renders an app shell; data is loaded by the page script from the API.
 // Board pages run behind withBoard, so the board is in the context.

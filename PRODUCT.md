@@ -23,7 +23,7 @@ A private, self-hosted scratch-card ritual for two, not a recommendation engine 
 - Login modes via env: password, personal secret link, or email magic link (Resend). Sign-up: invite codes, open, or closed. Optional separate admin.
 
 ## Capabilities and Constraints
-- Phases per board: collect (private ranked lists, top half = main picks, rest = reserve "bubblare") → reconcile (shared films go straight in; contested slots drawn) → board (scratch tiles showing only a genre icon) → swap a scratched film for a bubblare → seen films with blind 1–10 ratings.
+- Phases per board: collect (private ranked lists, top half = main picks, rest = reserves, "reserver") → reconcile (shared films go straight in; contested slots drawn) → board (scratch tiles showing only a genre icon) → swap a scratched film for a bubblare → seen films with blind 1–10 ratings.
 - Multiple boards; each two-person, joined via invite link/QR. Board creator sets size (even 10–100), optional genre lock and per-genre minimums.
 - Film data and posters from TMDB; Swedish streaming providers via JustWatch (through TMDB); ratings via MDBList.
 - UI language is Swedish. Licensed under the Lagom License.
@@ -46,3 +46,7 @@ A private, self-hosted scratch-card ritual for two, not a recommendation engine 
 
 ## Accessibility & Inclusion
 Works on phones (~390px) and desktop; respects reduced motion; keyboard-usable scratch alternative ("Skrapa fram allt direkt").
+
+## Vocabulary
+
+One word set across the landing page and the app: skrapbräde/brädet, ruta/rutor (scratch tiles), reserv/reserver (never "bubblare"), filmkompis for the other player (never "motspelare", "den andra" or a made-up name), lotten for the draw, betyg for ratings. Internal identifiers (URLs, tables, code names) may keep older names.

@@ -24,9 +24,9 @@
     <div><dt>Klart</dt><dd>{{.Finished}}</dd></div>
     <div><dt>Filmer i listor</dt><dd>{{.ListItems}}</dd></div>
     <div><dt>Unika filmer i listor</dt><dd>{{.Distinct}}</dd></div>
-    <div><dt>Bubblare</dt><dd>{{.Reserves}}</dd></div>
-    <div><dt>Skrapade brickor</dt><dd>{{.Revealed}}</dd></div>
-    <div><dt>Oskrapade brickor</dt><dd>{{.Hidden}}</dd></div>
+    <div><dt>Reserver</dt><dd>{{.Reserves}}</dd></div>
+    <div><dt>Skrapade rutor</dt><dd>{{.Revealed}}</dd></div>
+    <div><dt>Oskrapade rutor</dt><dd>{{.Hidden}}</dd></div>
     <div><dt>Sedda filmer</dt><dd>{{.Seen}}</dd></div>
     <div><dt>Antal betyg</dt><dd>{{.Ratings}}</dd></div>
     <div><dt>Snittbetyg</dt><dd>{{if .Ratings}}{{decimal .Average}}/10{{else}}–{{end}}</dd></div>
@@ -82,7 +82,7 @@
       {{template "admin-ranking" .Both}}
     </article>
     <article class="board-card">
-      <h3 class="h3">Vanligaste bubblarna</h3>
+      <h3 class="h3">Vanligaste reserverna</h3>
       {{template "admin-ranking" .Pool}}
     </article>
   </div>

@@ -41,7 +41,7 @@
         h("h2.h2", r.round > 1 ? "Omgång " + r.round + ": " + open.length + " plats" + (open.length === 1 ? "" : "er") + " kvar" : open.length + " lediga platser"),
         h("p.lede", { style: "margin-top:0" }, r.submitted
           ? "Dina förslag är inskickade. Lottningen sker när båda har skickat in. Sidan uppdateras av sig själv."
-          : "För varje gemensam film blir en plats ledig. Föreslå en ny film per plats, från dina bubblare eller via sök. Ni ser inte varandras förslag förrän båda har skickat in."));
+          : "För varje gemensam film blir en ruta ledig. Föreslå en ny film per ledig ruta, från dina reserver eller via sök. Ni ser inte varandras förslag förrän båda har skickat in."));
       const slots = h("div.slots", open.map((slot, i) => {
         const c = r.mine[String(slot)];
         const el = h("div.slot" + (c ? ".is-filled" : ""),
@@ -84,7 +84,7 @@
       const cands = r.candidates;
       s.body.append(h("h2.h2.sheet-title", "Plats " + label), err);
       if (cands.length) {
-        s.body.append(h("h3.h3", { style: "margin:16px 0 10px" }, "Dina bubblare"),
+        s.body.append(h("h3.h3", { style: "margin:16px 0 10px" }, "Dina reserver"),
           h("div.grid-cards", cands.map((c) => {
             const b = h("button.pcard", { type: "button" }, poster(c), h("span.pcard-title", c.title), h("span.pcard-sub", c.year || ""));
             b.addEventListener("click", () => choose(c).catch(() => {}));
@@ -124,18 +124,18 @@
         out.push(h("div.draws", list.map((d, i) => {
           let label;
           if (d.outcome === "same") label = h("span.chip.chip-foil", "Samma film!");
-          else if (d.outcome === "auto") label = h("span.chip", "Den andra fanns redan i potten");
+          else if (d.outcome === "auto") label = h("span.chip", "Fanns redan på brädet");
           else if (d.outcome === "reopen") label = h("span.chip.chip-ember", "Båda fanns redan – ny omgång");
-          else label = h("span.chip", d.won_by === "me" ? "Lotten föll på dig" : "Lotten föll på " + (r.other_name || "den andra"));
+          else label = h("span.chip", d.won_by === "me" ? "Lotten föll på dig" : "Lotten föll på " + (r.other_name || "din filmkompis"));
           const el = h("div.draw" + (animate ? ".is-new" : ""),
             { style: animate && !reducedMotion() ? "animation-delay:" + i * 0.18 + "s" : null },
             side(d.mine, "Du", d.won_by === "me" || d.won_by === "both", false),
             h("span.draw-vs", "vs"),
-            side(d.theirs, r.other_name || "Den andra", d.won_by === "them" || d.won_by === "both", true));
+            side(d.theirs, r.other_name || "Filmkompis", d.won_by === "them" || d.won_by === "both", true));
           return h("div", el, h("div", { style: "margin:6px 0 0 4px" }, label));
         })));
       }
-      out.push(h("p.muted", { style: "font-size:14px;margin-top:12px" }, "Förlorarna i lottningen hamnar bland bubblarna."));
+      out.push(h("p.muted", { style: "font-size:14px;margin-top:12px" }, "Förlorarna i lottningen blir reserver."));
       return h("section", out);
     }
 

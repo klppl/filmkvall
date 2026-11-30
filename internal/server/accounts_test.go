@@ -172,12 +172,12 @@ func TestBoardInviteFlow(t *testing.T) {
 	samla := fmt.Sprintf("%s/b/%d/samla", ts.URL, id)
 
 	_, page := get(t, a, samla)
-	if !strings.Contains(page, "Väntar på motspelare") || !strings.Contains(page, "https://film.example/inbjudan/") ||
+	if !strings.Contains(page, "Väntar på din filmkompis") || !strings.Contains(page, "https://film.example/inbjudan/") ||
 		!strings.Contains(page, fmt.Sprintf(`src="/b/%d/inbjudan.svg"`, id)) || !strings.Contains(page, "Kopiera") {
 		t.Fatal("creator sees the invite panel with PUBLIC_URL link and QR")
 	}
 	_, brader := get(t, a, ts.URL+"/brader")
-	if !strings.Contains(brader, "Väntar på motspelare") || !strings.Contains(brader, "Visa inbjudan") {
+	if !strings.Contains(brader, "Väntar på filmkompis") || !strings.Contains(brader, "Visa inbjudan") {
 		t.Fatal("board card shows waiting + invite")
 	}
 	if _, api := get(t, a, ts.URL+"/api/boards"); tokenRe.MatchString(api) || !strings.Contains(api, `"waiting":true`) {

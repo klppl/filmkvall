@@ -13,7 +13,7 @@
       return;
     }
     let busy = false;
-    const grid = h("div.board", { role: "group", "aria-label": "Skrapbrädet, " + board.tiles.length + " brickor" });
+    const grid = h("div.board", { role: "group", "aria-label": "Skrapbrädet, " + board.tiles.length + " rutor" });
     const rulesText = app.dataset.rules || "";
     const tonightBox = h("div");
     const counter = h("span");
@@ -36,7 +36,7 @@
         h("label.toggle", toggle, "Visa vem som valde filmen"),
         h("div.btn-row", { style: "gap:18px" },
           h("a.btn-quiet", { href: page("avstamning") }, "Visa lottningen"),
-          h("a.btn-quiet", { href: page("bubblare") }, board.pool_count + " bubblare i reserv →"))));
+          h("a.btn-quiet", { href: page("bubblare") }, board.pool_count + (board.pool_count === 1 ? " reserv →" : " reserver →")))));
 
     function render() {
       const hidden = board.tiles.filter((t) => !t.revealed).length;
@@ -51,12 +51,12 @@
       if (!t.revealed) {
         const ic = (window.GENRE_ICONS[t.icon] || window.GENRE_ICONS.film).label;
         return h("button.tile.is-hidden", { type: "button", "data-id": t.id,
-          "aria-label": "Bricka " + t.n + ", dold, " + ic + ". Skrapa.", onclick: () => openScratch(t) },
+          "aria-label": "Ruta " + t.n + ", dold, " + ic + ". Skrapa.", onclick: () => openScratch(t) },
         h("span.tile-num", num), h("span.tile-icon", window.genreSVG(t.icon)));
       }
       const f = t.film;
       return h("button.tile.is-revealed", { type: "button", "data-id": t.id,
-        "aria-label": "Bricka " + t.n + ": " + f.title + (t.seen ? ", sedd" : ""), onclick: () => openDetail({ tile: t.id }) },
+        "aria-label": "Ruta " + t.n + ": " + f.title + (t.seen ? ", sedd" : ""), onclick: () => openDetail({ tile: t.id }) },
       f.poster ? h("img", { src: f.poster, alt: "", loading: "lazy", decoding: "async" }) : h("span.tile-noposter", f.title),
       h("span.tile-num", num),
       t.seen ? h("span.tile-seen", { title: "Sedd" }, svg(ICON.check)) : null);
@@ -66,7 +66,7 @@
       return h("button.tonight", { type: "button", onclick: () => openDetail({ tonight: true }) },
         poster(t, "thumb"),
         h("div", h("div.tonight-title", t.title),
-          h("div.tonight-sub", "Kvällens film · " + (t.year ? t.year + " · " : "") + (t.source === "bubblare" ? "från bubblarna" : "från brädet") + " · " + fmtDate(t.at))));
+          h("div.tonight-sub", "Kvällens film · " + (t.year ? t.year + " · " : "") + (t.source === "bubblare" ? "från reserverna" : "från brädet") + " · " + fmtDate(t.at))));
     }
 
     async function reload() {
@@ -122,7 +122,7 @@
       const hint = h("p.scratch-hint", "Skrapa med fingret eller musen.");
       const after = h("div", { style: "display:grid;gap:10px;width:100%" });
       const all = h("button.btn-quiet", { type: "button" }, "Skrapa fram allt direkt");
-      const s = sheet({ cls: "scratch", label: "Skrapa bricka " + tile.n, onClose: () => {
+      const s = sheet({ cls: "scratch", label: "Skrapa ruta " + tile.n, onClose: () => {
         closed = true;
         if (scratcher) scratcher.stop();
         if (revealed) reload(); // a reveal still in flight reloads when it lands
@@ -236,7 +236,7 @@
       if (ctx.tile && !f.seen) {
         kids.push(h("div.detail-actions",
           h("button.btn-ghost", { type: "button", onclick: () => swapFlow(s, f, ctx.tile) }, svg(ICON.swap), "Byt ut"),
-          h("p.muted", { style: "margin:0;font-size:13px;text-align:center" }, "Inte sugen? Filmen täcks över igen och en bubblare tar dess plats ikväll.")));
+          h("p.muted", { style: "margin:0;font-size:13px;text-align:center" }, "Inte sugen? Filmen göms i en ny ruta och en reserv tar dess plats ikväll.")));
       }
       s.body.replaceChildren(...kids.filter(Boolean));
     }
@@ -291,9 +291,9 @@
       sec.append(row);
       if (f.seen.both) {
         sec.append(h("div.seen-scores", h("span.seen-score", h("b", String(f.seen.mine)), "du"),
-          h("span.seen-score", h("b", String(f.seen.theirs)), f.other_name || "den andra")));
+          h("span.seen-score", h("b", String(f.seen.theirs)), f.other_name || "Filmkompis")));
       } else if (f.seen.mine) {
-        sec.append(h("p.muted", { style: "margin:10px 0 0;font-size:14px" }, "Väntar på " + (f.other_name || "den andra") + "s betyg."));
+        sec.append(h("p.muted", { style: "margin:10px 0 0;font-size:14px" }, (f.other_name ? "Väntar på " + f.other_name + "s betyg." : "Väntar på din filmkompis betyg.")));
       }
       return sec;
     }
@@ -305,8 +305,8 @@
       try { pool = (await api("GET", bapi("/pool"))).items; }
       catch (e) { s.body.replaceChildren(h("p.alert", e.message)); return; }
       let chosen = null;
-      const go = h("button.btn", { type: "button", disabled: true }, "Byt till vald bubblare");
-      const rnd = h("button.btn-ghost", { type: "button" }, svg(ICON.dice, "dice"), "Slumpa bubblare");
+      const go = h("button.btn", { type: "button", disabled: true }, "Byt till vald reserv");
+      const rnd = h("button.btn-ghost", { type: "button" }, svg(ICON.dice, "dice"), "Slumpa reserv");
       const cards = pool.map((c) => {
         const b = h("button.pcard", { type: "button", "aria-pressed": "false" }, poster(c), h("span.pcard-title", c.title), h("span.pcard-sub", c.year || ""));
         b.addEventListener("click", () => {
@@ -334,9 +334,9 @@
       go.addEventListener("click", () => chosen && doSwap(chosen.tmdb_id));
       rnd.addEventListener("click", () => doSwap(0));
       const kids = [h("h2.h2.sheet-title", "Byt ut ”" + f.title + "”"),
-        h("p.overview", "”" + f.title + "” täcks över igen och flyttas till en ny dold plats. Den kan dyka upp en annan kväll. Välj en bubblare som blir kvällens film.")];
+        h("p.overview", "”" + f.title + "” göms i en ny ruta på brädet och kan dyka upp en annan kväll. Välj en reserv som blir kvällens film.")];
       if (!pool.length) {
-        kids.push(h("div.note", { style: "margin-top:16px" }, "Det finns inga bubblare. ", h("a", { href: page("bubblare") }, "Lägg till några först.")));
+        kids.push(h("div.note", { style: "margin-top:16px" }, "Det finns inga reserver. ", h("a", { href: page("bubblare") }, "Lägg till några först.")));
       } else {
         kids.push(h("div.detail-actions", rnd), h("h3.h3", { style: "margin:22px 0 12px" }, "Eller välj själva"),
           h("div.grid-cards", cards), h("div.detail-actions", go));

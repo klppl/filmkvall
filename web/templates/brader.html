@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="head">
   <h1 class="h1">Bräden</h1>
-  <p class="lede">Varje bräde har egna listor, egen lottning och egna bubblare. När du skapar ett bräde får du en inbjudan att skicka till din motspelare.</p>
+  <p class="lede">Varje bräde har egna listor, egen lottning och egna reserver. När du skapar ett bräde får du en inbjudan att skicka till din filmkompis.</p>
 </section>
 
 <form method="post" action="/brader" class="board-new">
@@ -55,7 +55,7 @@
       <span class="chip{{if .Chip}} {{.Chip}}{{end}}">{{.Status}}</span>
     </div>
     {{if eq .Phase "board"}}
-    <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Revealed}}" aria-label="Skrapade brickor"><i style="width: {{.Pct}}%"></i></div>
+    <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Revealed}}" aria-label="Skrapade rutor"><i style="width: {{.Pct}}%"></i></div>
     {{end}}
     <p class="board-card-rules">{{.Rules}}</p>
     <p class="board-card-meta muted">

@@ -80,10 +80,10 @@ var (
 	ErrIncomplete  = &Error{409, "Fyll alla platser först.", nil}
 	ErrNoSlot      = &Error{404, "Platsen finns inte.", nil}
 	ErrNotFound    = &Error{404, "Hittades inte.", nil}
-	ErrHidden      = &Error{403, "Brickan är inte skrapad än.", nil}
-	ErrNotRevealed = &Error{409, "Brickan måste vara skrapad först.", nil}
-	ErrPoolEmpty   = &Error{409, "Det finns inga bubblare.", nil}
-	ErrInPool      = &Error{409, "Den finns redan bland bubblarna.", nil}
+	ErrHidden      = &Error{403, "Rutan är inte skrapad än.", nil}
+	ErrNotRevealed = &Error{409, "Rutan måste vara skrapad först.", nil}
+	ErrPoolEmpty   = &Error{409, "Det finns inga reserver.", nil}
+	ErrInPool      = &Error{409, "Den finns redan bland reserverna.", nil}
 	ErrOnBoard     = &Error{409, "Den finns redan på brädet.", nil}
 	ErrNotSeen     = &Error{409, "Markera filmen som sedd först.", nil}
 	ErrBadScore    = &Error{400, "Betyget ska vara 1–10.", nil}

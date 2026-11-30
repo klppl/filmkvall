@@ -105,7 +105,7 @@ func (s *Server) handleBoardRandom(w http.ResponseWriter, r *http.Request) {
 	id, err := s.Game.RandomHidden(r.Context(), boardFrom(r.Context()).ID)
 	if err != nil {
 		if err == game.ErrNotFound {
-			apiError(w, http.StatusConflict, "Alla brickor är redan skrapade.")
+			apiError(w, http.StatusConflict, "Alla rutor är redan skrapade.")
 			return
 		}
 		handleErr(w, err)

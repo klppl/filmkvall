@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -150,7 +153,37 @@ func TestBoardStatusOnBradenPage(t *testing.T) {
 		t.Fatal("board phase card should show progress and a link to the draw")
 	}
 	_, page := get(t, a, fmt.Sprintf("%s/b/%d/bradet", ts.URL, id))
-	if !strings.Contains(page, "<span>Brädet</span>") || !strings.Contains(page, "<span>Bubblare</span>") || strings.Contains(page, "<span>Min lista</span>") {
+	if !strings.Contains(page, "<span>Brädet</span>") || !strings.Contains(page, "<span>Reserver</span>") || strings.Contains(page, "<span>Min lista</span>") {
 		t.Fatal("board phase tabs")
+	}
+}
+
+// The app uses the same words as the landing page: ruta, reserv, filmkompis.
+func TestAppVocabulary(t *testing.T) {
+	for _, dir := range []string{"../../web/templates", "../../web/static"} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		re := regexp.MustCompile(`(?i)\bbrick(a|an|or|orna)\b|motspelare|"[^"]*\bbubblar(e|na|en)\b[^"]*"|>[^<]*\bbubblar(e|na|en)\b[^<]*<|\bden andra\b`)
+		for _, e := range entries {
+			name := e.Name()
+			if !(strings.HasSuffix(name, ".html") || strings.HasSuffix(name, ".js")) || name == "licenses.txt" {
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join(dir, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, line := range strings.Split(string(b), "\n") {
+				trimmed := strings.TrimSpace(line)
+				if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "/*") || strings.HasPrefix(trimmed, "*") {
+					continue
+				}
+				if m := re.FindString(line); m != "" && !strings.Contains(line, `page("bubblare")`) && !strings.Contains(line, `=== "bubblare"`) && !strings.Contains(line, `"bubblare"}`) {
+					t.Errorf("%s: old word %q in %q", name, m, trimmed)
+				}
+			}
+		}
 	}
 }

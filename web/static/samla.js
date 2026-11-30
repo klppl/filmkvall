@@ -26,7 +26,7 @@
       const n = Math.min(data.items.length, MAIN);
       return [
         h("div.progress", h("span.progress-count.num", String(data.items.length)), h("span.progress-of", "/ " + MAIN),
-          h("span.muted", data.items.length >= MAIN ? (data.items.length > MAIN ? "+ " + (data.items.length - MAIN) + " bubblare" : "fullt") : "kvar: " + (MAIN - data.items.length))),
+          h("span.muted", data.items.length >= MAIN ? (data.items.length > MAIN ? "+ " + (data.items.length - MAIN) + " reserver" : "fullt") : "kvar: " + (MAIN - data.items.length))),
         h("div.progress-bar", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(MAIN), "aria-valuenow": String(n), "aria-label": "Huvudlistan" },
           h("i", { style: "width:" + (n / MAIN) * 100 + "%" })),
       ];
@@ -88,7 +88,7 @@
     function renderList(focusId) {
       ul = h("ol.list", { "aria-label": "Din rangordnade lista" });
       data.items.forEach((it, i) => {
-        if (i === MAIN) ul.appendChild(h("li.divider", { role: "presentation" }, "Bubblare-kandidater"));
+        if (i === MAIN) ul.appendChild(h("li.divider", { role: "presentation" }, "Reserver"));
         ul.appendChild(row(it, i));
       });
       renderQuotas();
@@ -103,7 +103,7 @@
       } else {
         kids.push(ul);
         if (data.items.length > MAIN && !data.locked) {
-          kids.push(h("p.muted", { style: "font-size:14px" }, "Filmer under strecket är dina hemliga bubblare. De visas för den andra först efter avstämningen."));
+          kids.push(h("p.muted", { style: "font-size:14px" }, "Filmer under strecket är dina hemliga reserver. Din filmkompis ser dem först efter avstämningen."));
         }
       }
       if (!data.locked) {
