@@ -663,18 +663,21 @@ body.is-landing .page { max-width: none; padding: 0; }
 .dl-fk .dl-rows .lp-lock { width: 20px; height: 20px; }
 .dl-note { margin: 10px 0 0; font-size: 14px; line-height: 1.4; color: var(--cream-2); opacity: clamp(0, calc(var(--q) * 5 - 2.6), 1); }
 .dl-col .lp-stamp { --k: clamp(0, calc((var(--q) - .86) * 10), 1); right: 4px; top: 46%; }
-.dl-fk .lp-stamp { --k: clamp(0, calc((var(--q) - .9) * 10), 1); }
+/* In the roll the stamps land by time once the list is done: Du, then Filmkompis 300ms later. */
+.lp-motion .dl-col .lp-stamp { --k: 0; transition: opacity .16s var(--ease-out), transform .28s cubic-bezier(.3, 1.4, .5, 1), box-shadow .28s var(--ease-out); }
+.lp-motion .stub.is-stamped .dl-col .lp-stamp { --k: 1; }
+.lp-motion .stub.is-stamped .dl-fk .lp-stamp { transition-delay: .3s; }
 
 /* 2 · equal places and the draw: a fixed scene in container units (100 = scene width) */
 .demo-draw { display: grid; gap: 12px; }
 .dd-scene { --pw: 13.7cqw; --rw: 19cqw; position: relative; container-type: inline-size; width: 100%; max-width: 500px; margin-left: auto; aspect-ratio: 100 / 97; }
 .dd-scene > * { position: absolute; left: 0; top: 0; }
-.dd-label { font: 800 15px/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--foil-hi); opacity: var(--a, 0); }
+.dd-label { font: 800 15px/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--foil-hi); opacity: calc(var(--a, 0) * (1 - var(--c1, 0))); }
 .dd-l-fk { left: auto; right: 0; }
-.dd-cap { left: 4cqw; top: 31cqw; white-space: nowrap; font: 700 11px/1 var(--text); letter-spacing: .22em; text-transform: uppercase; color: var(--cream-3); opacity: var(--a, 0); }
-.dd-cell { width: var(--rw); aspect-ratio: 2 / 3; border: 1.5px dashed var(--ink-4); border-radius: 6px; transform: translate(calc(var(--x) * 1cqw), calc(var(--y) * 1cqw)); opacity: var(--a, 0); }
-.dd-cell.is-free { display: grid; place-items: center; border-color: color-mix(in srgb, var(--foil-lo) calc(var(--free, 0) * 100%), var(--ink-4)); background: rgba(214,176,98,calc(var(--free, 0) * .06)); }
-.dd-cell.is-free span { padding: 0 2px; text-align: center; font: 700 9px/1.25 var(--text); letter-spacing: .14em; text-transform: uppercase; color: var(--foil-hi); opacity: calc(var(--free, 0) * (1 - var(--c2, 0))); }
+.dd-cap { left: 4cqw; top: 31cqw; white-space: nowrap; font: 700 11px/1 var(--text); letter-spacing: .22em; text-transform: uppercase; color: var(--cream-3); opacity: calc(var(--a, 0) * (1 - var(--c1, 0))); }
+.dd-cell { width: var(--rw); aspect-ratio: 2 / 3; border: 1.5px dashed var(--cream-3); border-radius: 6px; transform: translate(calc(var(--x) * 1cqw), calc(var(--y) * 1cqw)); opacity: var(--a, 0); }
+.dd-cell.is-free { display: grid; place-items: center; border-color: color-mix(in srgb, var(--foil-lo) calc(var(--free, 0) * 100%), var(--cream-3)); background: rgba(214,176,98,calc(var(--free, 0) * .06)); }
+.dd-cell.is-free span { padding: 0 2px; text-align: center; font: 700 12px/1.2 var(--text); letter-spacing: .04em; text-transform: uppercase; color: var(--foil-hi); opacity: calc(var(--free, 0) * (1 - var(--c2, 0))); }
 /* A list card flies from its row into its ruta: --f is the flight, --h its arc. */
 .dd-card { width: var(--pw); aspect-ratio: 2 / 3; border-radius: 5px; background: var(--ink-3); box-shadow: 0 calc(6px + var(--h, 0) * 12px) calc(12px + var(--h, 0) * 14px) -8px #000; transform-origin: 0 0; z-index: 1;
   transform: translate(calc((var(--x0) + (var(--x1) - var(--x0)) * var(--f, 0)) * 1cqw), calc((var(--y0) + (var(--y1) - var(--y0)) * var(--f, 0) - var(--h, 0) * 6 - (1 - var(--a, 0)) * 4) * 1cqw)) scale(calc(1 + (19 / 13.7 - 1) * var(--f, 0)));
@@ -693,6 +696,9 @@ body.is-landing .page { max-width: none; padding: 0; }
 /* The draw: two proposals rise under their names, the coin spins between them. */
 .dd-prop { z-index: 5; width: 16.8cqw; aspect-ratio: 2 / 3; border-radius: 5px; box-shadow: 0 12px 20px -10px #000; transform-origin: 0 0; }
 .dd-prop img { height: 100%; border-radius: 5px; }
+/* Each proposal names its owner right under it, gone once the coin has decided. */
+.dd-owner { position: absolute; top: 100%; left: 0; margin-top: 3px; white-space: nowrap; color: var(--cream); font: 700 12px/1.25 var(--text); font-style: normal; opacity: calc(1 - var(--c2, 0)); }
+.dd-win .dd-owner { left: auto; right: 0; }
 .dd-lose { opacity: var(--c1, 0); transform: translate(calc((0 + 77 * var(--c2, 0)) * 1cqw), calc((8 - 4 * var(--c1, 0) + 60 * var(--c2, 0)) * 1cqw)) scale(calc(1 - var(--c2, 0) * .15)); filter: grayscale(calc(var(--c2, 0) * .7)) brightness(calc(1 - var(--c2, 0) * .25)); }
 .dd-win { opacity: var(--c1, 0); transform: translate(calc((83.2 - 36.2 * var(--c2, 0)) * 1cqw), calc((8 - 4 * var(--c1, 0) + 64 * var(--c2, 0)) * 1cqw)) scale(calc(1 + var(--c2, 0) * (19 / 16.8 - 1))); }
 .dd-coin { left: 50cqw; top: 7cqw; z-index: 6; width: 13cqw; height: 13cqw; margin-left: -6.5cqw; border-radius: 50%; display: grid; place-items: center; background: var(--foil-grad); color: #1a140c; font: 900 clamp(13px, 3.2cqw, 18px)/1 var(--display); letter-spacing: .1em; text-transform: uppercase; box-shadow: 0 10px 20px -8px #000, inset 0 0 0 2px rgba(26,20,12,.25);
@@ -718,7 +724,7 @@ body.is-landing .page { max-width: none; padding: 0; }
 .db-tile svg { z-index: 1; }
 .db-cap { margin: 0; font: 700 11px/1 var(--text); letter-spacing: .22em; text-transform: uppercase; color: var(--cream-3); }
 .lp-motion .db-grid.is-waiting .db-foil { clip-path: inset(0 0 100% 0); }
-.lp-motion .db-grid.is-waiting .db-tile svg, .lp-motion .db-grid.is-waiting + .db-cap { opacity: 0; }
+.lp-motion .db-grid.is-waiting .db-tile > svg, .lp-motion .db-grid.is-waiting + .db-cap { opacity: 0; }
 .db-grid .db-pick { transform: scale(calc(1 + var(--pulse, 0) * .1)); box-shadow: 0 0 0 calc(var(--pulse, 0) * 2px) var(--foil-hi), 0 calc(var(--pulse, 0) * 14px) 22px -8px rgba(0,0,0,.9); z-index: 2; }
 .demo-board.is-lifting .db-pick { visibility: hidden; }
 .db-tile.is-moving { z-index: 3; }
@@ -752,7 +758,7 @@ body.is-landing .page { max-width: none; padding: 0; }
 .ds-facts dd { margin: 0; font: 800 20px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--foil-hi); padding-top: .1em; }
 .demo-board.is-revealed .ds-facts { display: flex; animation: rise .4s .5s var(--ease-out) both; }
 .demo-board.is-revealed .ds-hint, .demo-board.is-revealed .ds-auto { display: none; }
-.ds-again { min-height: 36px; font-size: 14px; color: var(--cream-2); }
+.ds-again { min-height: 44px; font-size: 14px; color: var(--cream-2); }
 
 /* 4 · swap: the card re-covers, shrinks back into a ruta, a reserve slides in */
 .da-scene { position: relative; container-type: inline-size; width: 100%; max-width: 460px; margin-left: auto; aspect-ratio: 100 / 60; }
@@ -786,7 +792,7 @@ body.is-landing .page { max-width: none; padding: 0; }
 .dr-score small { color: var(--cream-2); font-size: 13px; font-weight: 600; letter-spacing: .04em; }
 .dr-avg b { color: var(--foil-hi); }
 .dr-hidden, .dr-shown { display: block; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.dr-hidden { color: var(--ink-4); transform: rotateX(calc(var(--r) * 180deg)); }
+.dr-hidden { color: var(--cream-3); transform: rotateX(calc(var(--r) * 180deg)); }
 .dr-shown { position: absolute; inset: 0; padding-top: inherit; transform: rotateX(calc(var(--r) * 180deg - 180deg)); }
 .dr-wait { position: absolute; left: 0; top: 100%; margin-top: 4px; font-size: 13px; color: var(--cream-3); opacity: var(--w, 0); }
 .dr-wait::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--foil); vertical-align: 1px; }
@@ -853,7 +859,7 @@ body.is-landing .page { max-width: none; padding: 0; }
   .dd-result { text-align: left; font-size: 14px; }
   .demo-board { --cw: min(62vw, 300px, 36svh); --tw: 70px; gap: 10px; }
   .db-board { gap: 10px; }
-  .ds-ui { min-height: 80px; gap: 6px; }
+  .ds-ui { min-height: 88px; gap: 6px; }
   .ds-facts { gap: 16px; } .ds-facts dd { font-size: 17px; }
   .dr-scores { gap: 14px; }
   .dr-score b { font-size: clamp(34px, 9.5vw, 48px); }
@@ -910,6 +916,22 @@ body.is-landing .page { max-width: none; padding: 0; }
 .lp-roll:not(.is-rolling) .demo-rate { --w: 0; }
 .lp-roll:not(.is-ready) .ds-ui, .lp-roll:not(.is-ready) .ds-card { display: none; }
 .lp-roll:not(.is-rolling) .roll-skip { display: none; }
+/* The static stack keeps the whole board in view (genres included) and puts the card on its own row. */
+.lp-roll:not(.is-rolling) .db-stage { gap: 16px; }
+.lp-roll:not(.is-rolling) .db-board { grid-area: auto; opacity: 1; transform: none; filter: none; }
+.lp-roll:not(.is-rolling) .ds-card { grid-area: auto; }
+.lp-roll:not(.is-rolling) .db-grid .db-pick { visibility: visible; }
+.lp-roll.is-rolling .db-stage { transform-origin: 50% 50%; }
+/* Short phones: shorter artwork, so the scratch controls keep their full size. */
+@media (max-width: 719.98px) and (max-height: 620px) {
+  .lp-roll.is-rolling .demo-board { --cw: min(62vw, 25svh); --tw: min(70px, 9svh); gap: 6px; }
+  .lp-roll.is-rolling .stub { gap: 10px; padding-top: 40px; padding-bottom: 14px; }
+  .lp-roll.is-rolling .stub-text h2 { font-size: 32px; margin-bottom: 6px; }
+  .lp-roll.is-rolling .stub-text p { font-size: 14px; line-height: 1.45; }
+  .lp-roll.is-rolling .ds-ui { min-height: 84px; gap: 4px; }
+}
+/* Without script the genre icons are not drawn: the tile names its genre in text. */
+.lp-tile[data-genre]:not(:has(> svg))::after { content: attr(data-genre); position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; padding: 4px; text-align: center; font: 700 11px/1.1 var(--text); color: #1a140c; }
 
 /* Keyboard route past the roll to the live scratch card. */
 /* Hidden (not just moved) until it has keyboard focus, so a tap on a phone never shows it. */

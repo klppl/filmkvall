@@ -32,15 +32,15 @@
     <a class="ticket-stub" href="#sa-funkar-det" aria-label="Se hur det funkar">
       <div class="stub-board" aria-hidden="true">
         <span class="stub-cap">Ert skrapbräde</span>
-        <i class="lp-tile" data-icon="scifi"></i>
+        <i class="lp-tile" data-icon="scifi" data-genre="Science fiction"></i>
         <i class="lp-tile lp-hook"><img alt="" src="/landing/img/7LEI8ulZzO5gy9Ww2NVCrKmHeDZ.jpg" width="342" height="513">
           <svg viewBox="0 0 200 300"><defs>
             <mask id="lp-hook-rim" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="300"><rect width="200" height="300" fill="#fff"/><path d="M20 105 180 25M20 195 180 115M20 285 180 205" fill="none" stroke="#000" stroke-width="52" stroke-linecap="round"/></mask>
             <mask id="lp-hook-m" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="300"><rect width="200" height="300" fill="#fff"/><path d="M20 105 180 25M20 195 180 115M20 285 180 205" fill="none" stroke="#000" stroke-width="60" stroke-linecap="round"/></mask>
           </defs><rect width="200" height="300" fill="#f6e2a8" mask="url(#lp-hook-rim)"/><rect width="200" height="300" fill="url(#lp-foil)" mask="url(#lp-hook-m)"/></svg>
         </i>
-        <i class="lp-tile" data-icon="horror"></i>
-        <i class="lp-tile" data-icon="comedy"></i><i class="lp-tile" data-icon="thriller"></i><i class="lp-tile" data-icon="drama"></i>
+        <i class="lp-tile" data-icon="horror" data-genre="Skräck"></i>
+        <i class="lp-tile" data-icon="comedy" data-genre="Komedi"></i><i class="lp-tile" data-icon="thriller" data-genre="Thriller"></i><i class="lp-tile" data-icon="drama" data-genre="Drama"></i>
       </div>
       <span class="stub-cta">Se hur det funkar <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg></span>
     </a>
@@ -50,6 +50,7 @@
 
 <section class="lp-roll" id="sa-funkar-det" aria-label="Så funkar det">
   <a class="roll-skip" href="#skrapet">Hoppa till skrapet</a>
+  <button type="button" class="roll-skip roll-show-all" hidden>Visa alla steg</button>
   <div class="roll-stage">
     <div class="roll-spine" aria-hidden="true"><span>Filmkväll</span></div>
     <div class="roll-stack">
@@ -112,8 +113,8 @@
             <i class="dd-card dd-down" style="--x0:71.1;--y0:7.5;--x1:25.5;--y1:68"><b class="dd-flip"><span class="dd-back">{{template "lp-lock"}}</span></b></i>
             <i class="dd-card dd-down is-m" style="--x0:86.3;--y0:7.5;--x1:4;--y1:37"><b class="dd-flip"><span class="dd-back">{{template "lp-lock"}}</span><img alt="" src="/landing/img/pEzNVQfdzYDzVK0XqxERIw2x2se.jpg" width="342" height="513" loading="lazy"></b></i>
             <span class="dd-ring"><span class="dd-chip">Båda valde</span></span>
-            <i class="dd-prop dd-lose"><img alt="" src="/landing/img/tjK063yCgaBAluVU72rZ6PKPH2l.jpg" width="342" height="513" loading="lazy"></i>
-            <i class="dd-prop dd-win"><img alt="" src="/landing/img/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg" width="342" height="513" loading="lazy"></i>
+            <i class="dd-prop dd-lose"><img alt="" src="/landing/img/tjK063yCgaBAluVU72rZ6PKPH2l.jpg" width="342" height="513" loading="lazy"><span class="dd-owner">Du</span></i>
+            <i class="dd-prop dd-win"><img alt="" src="/landing/img/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg" width="342" height="513" loading="lazy"><span class="dd-owner">Filmkompis</span></i>
             <span class="dd-coin"><span>Lott</span></span>
             <span class="dd-shelf">Reserv</span>
           </div>
@@ -137,12 +138,12 @@
           <div class="db-stage">
             <div class="db-board" aria-hidden="true">
               <div class="db-grid">
-                <i class="lp-tile db-tile" data-icon="scifi" data-o0="1"><img alt="" src="/landing/img/pEzNVQfdzYDzVK0XqxERIw2x2se.jpg" width="342" height="513" loading="lazy"><b class="db-foil"></b></i>
-                <i class="lp-tile db-tile" data-icon="horror" data-o0="4"><b class="db-back">{{template "lp-lock"}}</b><b class="db-foil"></b></i>
-                <i class="lp-tile db-tile" data-icon="thriller" data-o0="6"><img alt="" src="/landing/img/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg" width="342" height="513" loading="lazy"><b class="db-foil"></b></i>
-                <i class="lp-tile db-tile db-pick" data-icon="action" data-o0="2"><img alt="" src="/landing/img/sNjL6SqErDBE8OUZlrDLkexfsCj.jpg" width="342" height="513" loading="lazy"><b class="db-foil"></b></i>
-                <i class="lp-tile db-tile" data-icon="comedy" data-o0="5"><b class="db-back">{{template "lp-lock"}}</b><b class="db-foil"></b></i>
-                <i class="lp-tile db-tile" data-icon="scifi" data-o0="3"><img alt="" src="/landing/img/tuGlQkqLxnodDSk6mp5c2wvxUEd.jpg" width="342" height="513" loading="lazy"><b class="db-foil"></b></i>
+                <i class="lp-tile db-tile" data-icon="scifi" data-genre="Science fiction" data-o0="1"><img alt="" src="/landing/img/pEzNVQfdzYDzVK0XqxERIw2x2se.jpg" width="342" height="513" loading="lazy"><b class="db-foil"></b></i>
+                <i class="lp-tile db-tile" data-icon="horror" data-genre="Skräck" data-o0="4"><b class="db-back">{{template "lp-lock"}}</b><b class="db-foil"></b></i>
+                <i class="lp-tile db-tile" data-icon="thriller" data-genre="Thriller" data-o0="6"><img alt="" src="/landing/img/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg" width="342" height="513" loading="lazy"><b class="db-foil"></b></i>
+                <i class="lp-tile db-tile db-pick" data-icon="action" data-genre="Action" data-o0="2"><img alt="" src="/landing/img/sNjL6SqErDBE8OUZlrDLkexfsCj.jpg" width="342" height="513" loading="lazy"><b class="db-foil"></b></i>
+                <i class="lp-tile db-tile" data-icon="comedy" data-genre="Komedi" data-o0="5"><b class="db-back">{{template "lp-lock"}}</b><b class="db-foil"></b></i>
+                <i class="lp-tile db-tile" data-icon="scifi" data-genre="Science fiction" data-o0="3"><img alt="" src="/landing/img/tuGlQkqLxnodDSk6mp5c2wvxUEd.jpg" width="342" height="513" loading="lazy"><b class="db-foil"></b></i>
               </div>
               <p class="db-cap">Bara genren syns</p>
             </div>
@@ -180,7 +181,7 @@
             <i class="da-card"></i>
             <span class="da-btn"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>Byt mot reserv</span>
             <span class="da-stack"><i class="da-back"><img alt="" src="/landing/img/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg" width="342" height="513" loading="lazy"></i><small>Reserver</small></span>
-            <i class="lp-tile da-out" data-icon="action"><img alt="" src="/landing/img/sNjL6SqErDBE8OUZlrDLkexfsCj.jpg" width="342" height="513" loading="lazy"><b class="da-foil"></b></i>
+            <i class="lp-tile da-out" data-icon="action" data-genre="Action"><img alt="" src="/landing/img/sNjL6SqErDBE8OUZlrDLkexfsCj.jpg" width="342" height="513" loading="lazy"><b class="da-foil"></b></i>
             <small class="da-cap">Tillbaka i en ny ruta</small>
             <i class="da-in"><img alt="" src="/landing/img/tjK063yCgaBAluVU72rZ6PKPH2l.jpg" width="342" height="513" loading="lazy"></i>
             <span class="lp-stamp da-stamp"><small>Kvällens film:</small> Big Fish</span>

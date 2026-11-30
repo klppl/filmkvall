@@ -108,6 +108,10 @@ func TestLandingIsForPlayers(t *testing.T) {
 	if m := regexp.MustCompile(`(?i)den andra|den andras|\bKim\b|guldet|av guld|under guld|motspelare|bubblare|röstat|Rättvist ihopslaget|Låst`).FindString(page); m != "" {
 		t.Errorf("retired landing word %q", m)
 	}
+	// Keyboard and screen-reader users can leave the roll for the linear stack.
+	if !strings.Contains(page, `<button type="button" class="roll-skip roll-show-all" hidden>Visa alla steg</button>`) {
+		t.Error("the roll needs a Visa alla steg route")
+	}
 	// The scratch card has a keyboard route and a live region.
 	if !strings.Contains(page, `<button type="button" class="ds-btn ds-auto" hidden>Skrapa åt mig</button>`) || !strings.Contains(page, `role="status"`) {
 		t.Fatal("scratch needs Skrapa åt mig and a live region")

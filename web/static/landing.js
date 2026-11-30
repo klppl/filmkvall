@@ -65,6 +65,7 @@
   const tiles = [...grid.querySelectorAll(".db-tile")];
   const at0 = (n) => tiles.find((el) => el.dataset.o0 === String(n));
   const cap = demo.querySelector(".db-cap");
+  const stage = demo.querySelector(".db-stage");
   const card = demo.querySelector(".ds-card");
   const canvas = card.querySelector("canvas");
   const ui = demo.querySelector(".ds-ui");
@@ -123,7 +124,7 @@
         coverAnims.push(el.querySelector(".db-foil").animate(
           [{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0% 0)" }],
           { duration: 180, delay: j * 80, easing: "cubic-bezier(.3,.7,.4,1)", fill: "backwards" }));
-        const ic = el.querySelector("svg");
+        const ic = el.querySelector(":scope > svg");
         if (ic) coverAnims.push(ic.animate(
           [{ opacity: 0, transform: "scale(1.35)" }, { opacity: 1, transform: "none" }],
           { duration: 160, delay: j * 80 + 170, easing: "cubic-bezier(.3,1.4,.5,1)", fill: "backwards" }));
@@ -146,11 +147,17 @@
 
   // Where the picked tile sits relative to the card's own place: the card
   // starts there, at tile size, and grows into the centre (FLIP).
+  // Layout offsets (unaffected by the fit scale) summed up to the stage.
+  function offsetIn(el, root) {
+    let x = 0, y = 0;
+    for (let n = el; n && n !== root; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+    return [x, y];
+  }
   function measureCard() {
     if (!card.offsetWidth) return;
-    const tx = grid.offsetLeft + pick.offsetLeft + pick.offsetWidth / 2;
-    const ty = grid.offsetTop + pick.offsetTop + pick.offsetHeight / 2;
-    const cx = card.offsetLeft + card.offsetWidth / 2, cy = card.offsetTop + card.offsetHeight / 2;
+    const [px, py] = offsetIn(pick, stage), [kx, ky] = offsetIn(card, stage);
+    const tx = px + pick.offsetWidth / 2, ty = py + pick.offsetHeight / 2;
+    const cx = kx + card.offsetWidth / 2, cy = ky + card.offsetHeight / 2;
     set(demo, "--fx", (tx - cx).toFixed(1) + "px");
     set(demo, "--fy", (ty - cy).toFixed(1) + "px");
     set(demo, "--fs", pick.offsetWidth / card.offsetWidth);
@@ -216,9 +223,9 @@
   const sticky = lp.querySelector(".lp-sticky");
   const hero = lp.querySelector(".lp-hero");
   const close = lp.querySelector(".lp-close");
-  let heroGone = false, closeIn = false, peakFront = false, peakSeen = false;
+  let heroGone = false, closeIn = false, peakSeen = false;
   function stickyState() {
-    const overPeak = rolling ? peakFront : peakSeen;
+    const overPeak = rolling ? front === 2 : peakSeen;
     const on = heroGone && !closeIn && !overPeak;
     sticky.classList.toggle("is-on", on);
     sticky.inert = !on;
@@ -263,16 +270,19 @@
     const cs = getComputedStyle(s);
     return { minTop: parseFloat(cs.paddingTop) - 8, maxBottom: s.clientHeight - parseFloat(cs.paddingBottom) + 8 };
   }
+  // The peak scales only its artwork (board and card), never the scratch
+  // controls or any text; the other demos are artwork throughout.
+  const fitTarget = (s) => s.querySelector(".db-stage") || s.querySelector(".demo");
   function clearFit() {
     stubs.forEach((s) => {
-      const d = s.querySelector(".demo");
+      const d = fitTarget(s);
       if (d) { d.style.removeProperty("scale"); d.style.marginTop = ""; d.style.marginBottom = ""; }
     });
   }
   function fitDemos() {
     clearFit();
     stubs.forEach((s) => {
-      const d = s.querySelector(".demo");
+      const d = fitTarget(s);
       if (!d) return;
       const h = d.offsetHeight;
       let z = 1;
@@ -315,6 +325,8 @@
     coverNow();
     stubs.forEach((s) => { s.inert = false; s.style.visibility = ""; s.removeAttribute("tabindex"); });
     peak.classList.add("is-scratch", "is-live");
+    peak.setAttribute("aria-labelledby", "st-3"); // both headings show in the stack
+    s0.classList.add("is-stamped");
     demo.classList.add("is-lifting");
     ui.inert = false;
     set(demo, "--lift", 1);
@@ -332,17 +344,34 @@
     update();
   }
   function chooseMode() {
-    if (reduce()) { if (rolling || !roll.classList.contains("is-ready")) toStatic(); }
+    if (manualStatic) { if (rolling || !roll.classList.contains("is-ready")) toStatic(); }
+    else if (reduce()) { if (rolling || !roll.classList.contains("is-ready")) toStatic(); }
     else toRolling();
     roll.classList.add("is-ready");
   }
 
+  // ---- Keyboard and screen readers: the whole story as a plain stack ----
+  // The roll keeps all but the front stub inert, so sequential reading only
+  // reaches one step; this button switches to the linear stack for good.
+  let manualStatic = false;
+  const showAll = roll.querySelector(".roll-show-all");
+  showAll.hidden = false;
+  showAll.addEventListener("click", () => {
+    manualStatic = true;
+    toStatic();
+    const h = stubs[0].querySelector("h2");
+    h.setAttribute("tabindex", "-1");
+    h.scrollIntoView({ block: "start" });
+    h.focus({ preventScroll: true });
+  });
+
   // ---- Keyboard: a visible route to the live scratch ----
-  const skip = roll.querySelector(".roll-skip");
+  const skip = roll.querySelector(".roll-skip:not(.roll-show-all)");
   skip.addEventListener("click", (e) => {
     const target = card.classList.contains("is-done") ? again : autoBtn;
     if (rolling) {
       e.preventDefault();
+      if (cover !== 2) coverNow(); // the route must land on a live card at once
       // The hold: the card is lifted and live, the stub not yet tearing.
       const p = START[2] + WEIGHT[2] * 0.42;
       window.scrollTo({ top: rollTop - vh * 0.25 + (p / TOTAL) * span, behavior: "instant" });
@@ -352,6 +381,7 @@
   });
 
   // ---- The roll ----
+  const s0 = stubs[0];
   const ddCards = [...stubs[1].querySelectorAll(".dd-card")];
   const scores = [...stubs[4].querySelectorAll(".dr-score")];
   let front = 0, inertSet = false;
@@ -371,13 +401,17 @@
       if (i === 2) {
         q = clamp(local);
         if (local > -0.1) startCover();
-        if (cover !== 2 && local > 0.18) coverNow(); // a fast skip lands on the covered board
+        // Only a deliberate fling past the scratch hold cuts the cover short;
+        // an ordinary scroll waits for it (the lift starts once it is done).
+        if (cover !== 2 && local > 0.42) coverNow();
         set(peak, "--pulse", cover === 2 ? bump(ramp(local, 0.1, 0.2)) : 0);
         const lift = cover === 2 ? ease(ramp(local, 0.18, 0.32)) : 0;
         set(demo, "--lift", lift);
         demo.classList.toggle("is-lifting", lift > 0);
-        const ph = ramp(local, 0.24, 0.32);
+        const ph = cover === 2 ? ramp(local, 0.24, 0.32) : 0;
         set(peak, "--ph", ph);
+        const named = ph > 0.5 ? "st-3b" : "st-3";
+        if (peak.getAttribute("aria-labelledby") !== named) peak.setAttribute("aria-labelledby", named);
         peak.classList.toggle("is-scratch", ph > 0.5);
         if (local < 0.5) autoArmed = true;
         if (scratcher && autoArmed && !scratcher.done && lift >= 1) {
@@ -389,7 +423,6 @@
         const isLive = lift > 0.98 && ti === 0;
         peak.classList.toggle("is-live", isLive);
         ui.inert = !isLive;
-        peakFront = local > -0.1 && local < 0.9;
       } else if (i === stubs.length - 1) {
         q = clamp(local);
         ti = 0;
@@ -406,6 +439,7 @@
         const m = ease(ramp(q, 0.6, 0.82));
         set(s, "--m", m);
         set(s, "--ml", bump(m));
+        s.classList.toggle("is-stamped", q >= 0.86);
       } else if (i === 1) {
         // Lists drop in; Du's three fly to the top row, Filmkompis's to the
         // bottom, the shared one flips and lands on Du's; the draw fills the
@@ -436,7 +470,7 @@
         set(s, "--stamp", ease(ramp(q, 0.56, 0.66)));
       } else if (i === 4) {
         [[0.1, 0.22], [0.5, 0.62], [0.7, 0.82]].forEach(([a, b2], k) => set(scores[k], "--r", ease(ramp(q, a, b2))));
-        set(s, "--w", ramp(q, 0.2, 0.24) * (1 - ramp(q, 0.48, 0.52)));
+        set(s, "--w", ramp(q, 0.22, 0.24) * (1 - ramp(q, 0.48, 0.5)));
       }
     });
 
@@ -465,7 +499,7 @@
     if (resizeRaf) return;
     resizeRaf = requestAnimationFrame(() => {
       resizeRaf = 0;
-      if (reduce()) return;
+      if (reduce() || manualStatic) return;
       if (rolling) {
         measure();
         fitDemos();
@@ -490,7 +524,7 @@
       card.querySelectorAll(".ds-dust").forEach((d) => d.remove());
       dust = 0;
       toStatic();
-    } else {
+    } else if (!manualStatic) {
       toRolling();
     }
   });
