@@ -569,26 +569,36 @@ body.is-landing .page { max-width: none; padding: 0; }
 /* The ticket: foil face, perforation, stub. */
 .lp-hero { position: relative; width: var(--lp-w); margin: 0 auto; min-height: calc(100vh - 72px); min-height: calc(100svh - 72px); display: grid; align-content: center; padding: clamp(12px, 3vh, 36px) 0 clamp(40px, 8vh, 90px); }
 .ticket { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 0 minmax(260px, 34%); filter: drop-shadow(0 30px 40px rgba(0,0,0,.55)); }
-.ticket-face { position: relative; background: var(--foil-grad); background-size: 140% 140%; color: #1a140c; border-radius: 26px 0 0 26px; padding: clamp(30px, 5vw, 64px) clamp(24px, 5vw, 64px) clamp(24px, 3.5vw, 40px);
+/* Foil with a fine guilloche, the security print on a real ticket. */
+.ticket-face { position: relative; background: repeating-radial-gradient(circle at 12% 118%, rgba(26,20,12,.07) 0 1px, transparent 1px 7px), repeating-radial-gradient(circle at 104% -18%, rgba(255,248,225,.16) 0 1px, transparent 1px 9px), var(--foil-grad); background-size: auto, auto, 140% 140%; color: #1a140c; border-radius: 26px 0 0 26px; padding: clamp(30px, 5vw, 64px) clamp(24px, 5vw, 64px) clamp(24px, 3.5vw, 40px);
   -webkit-mask: radial-gradient(circle at 100% 0, transparent 18px, #000 19px) top/100% 51% no-repeat, radial-gradient(circle at 100% 100%, transparent 18px, #000 19px) bottom/100% 51% no-repeat;
           mask: radial-gradient(circle at 100% 0, transparent 18px, #000 19px) top/100% 51% no-repeat, radial-gradient(circle at 100% 100%, transparent 18px, #000 19px) bottom/100% 51% no-repeat; }
-.ticket-face::after { content: ""; position: absolute; inset: 14px; border: 1.5px solid rgba(26,20,12,.28); border-radius: 16px 0 0 16px; border-right: 0; pointer-events: none; }
+.ticket-face::after { content: ""; position: absolute; inset: 14px; border: 1.5px solid rgba(26,20,12,.3); border-radius: 16px 0 0 16px; border-right: 0; outline: 1px solid rgba(26,20,12,.18); outline-offset: 3px; pointer-events: none; }
 .ticket-face h1, .ticket-face h2 { margin: 0; font: 900 clamp(52px, 15vw, 96px)/.95 var(--display); text-transform: uppercase; letter-spacing: -.01em; padding-top: .12em; text-wrap: balance; max-width: 11ch; }
-.ticket-serial { position: absolute; top: clamp(24px, 2.6vw, 32px); right: clamp(30px, 3.4vw, 44px); margin: 0; font: 700 11px/1 var(--text); letter-spacing: .22em; text-transform: uppercase; color: rgba(26,20,12,.7); }
+/* The printed head of the ticket: issuer and number, ruled off. */
+.ticket-head { display: flex; justify-content: space-between; gap: 16px; margin: calc(clamp(30px, 5vw, 64px) * -.45) 0 clamp(18px, 3vh, 30px); padding-bottom: 10px; border-bottom: 1.5px solid rgba(26,20,12,.32); font: 700 11px/1 var(--text); letter-spacing: .24em; text-transform: uppercase; color: rgba(26,20,12,.72); }
 .ticket-hook { margin: 18px 0 28px; max-width: 40ch; font-size: clamp(17px, 1.7vw, 21px); line-height: 1.5; color: #2a2013; text-wrap: pretty; }
 .ticket-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; position: relative; z-index: 1; }
 .ticket-help { margin: 14px 0 0; font-size: 15px; line-height: 1.45; color: #3a2c17; max-width: 46ch; }
-.ticket-fields { margin: clamp(26px, 4.5vh, 48px) 0 0; display: flex; flex-wrap: wrap; gap: 10px 34px; }
-.ticket-fields div { display: grid; gap: 3px; }
+/* Fields ruled like a printed ticket: boxes with hairlines, label over value. */
+.ticket-fields { margin: clamp(26px, 4.5vh, 44px) 0 0; display: grid; grid-template-columns: repeat(4, max-content); border-top: 1.5px solid rgba(26,20,12,.32); border-bottom: 1.5px solid rgba(26,20,12,.32); }
+.ticket-fields div { display: grid; gap: 5px; padding: 11px 26px 10px 0; }
+.ticket-fields div + div { padding-left: 18px; border-left: 1px solid rgba(26,20,12,.26); }
 .ticket-fields dt { font: 700 11px/1 var(--text); letter-spacing: .22em; text-transform: uppercase; color: rgba(26,20,12,.7); }
-.ticket-fields dd { margin: 0; font: 800 20px/1 var(--display); text-transform: uppercase; letter-spacing: .06em; padding-top: .1em; }
+.ticket-fields dd { margin: 0; font: 800 22px/1 var(--display); text-transform: uppercase; letter-spacing: .05em; padding-top: .1em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ticket-perf { position: relative; z-index: 2; }
 .ticket-perf::before { content: ""; position: absolute; top: 22px; bottom: 22px; left: -2px; border-left: 4px dotted var(--ink-0); }
-.ticket-stub { display: flex; flex-direction: column; justify-content: center; gap: 22px; background: var(--ink-2); border: 1px solid var(--ink-4); border-left: 0; border-radius: 0 26px 26px 0; padding: clamp(22px, 3vw, 36px); color: var(--cream); text-decoration: none;
+.ticket-stub { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 22px;
+  -webkit-mask: radial-gradient(circle at 0 0, transparent 18px, #000 19px) top/100% 51% no-repeat, radial-gradient(circle at 0 100%, transparent 18px, #000 19px) bottom/100% 51% no-repeat;
+          mask: radial-gradient(circle at 0 0, transparent 18px, #000 19px) top/100% 51% no-repeat, radial-gradient(circle at 0 100%, transparent 18px, #000 19px) bottom/100% 51% no-repeat; background: var(--ink-2); border: 1px solid var(--ink-4); border-left: 0; border-radius: 0 26px 26px 0; padding: clamp(22px, 3vw, 36px); color: var(--cream); text-decoration: none;
   transform-origin: 0 0; transform: rotate(3.5deg) translate(10px, 6px); transition: transform .5s var(--ease-out); }
 .ticket-stub:hover { transform: rotate(6deg) translate(14px, 10px); }
 .stub-board { --tw: clamp(54px, 5vw, 72px); display: grid; grid-template-columns: repeat(3, var(--tw)); gap: 6px; align-content: start; justify-content: start; }
 .stub-cap { grid-column: 1 / -1; margin-bottom: 4px; font: 700 11px/1 var(--text); letter-spacing: .22em; text-transform: uppercase; color: var(--cream-3); white-space: nowrap; }
+/* Stub print: a barcode and the ticket number, like the tear-off part of a real ticket. */
+.stub-print { display: grid; gap: 6px; color: var(--cream-3); }
+.stub-print span { font: 700 10px/1 var(--text); letter-spacing: .24em; text-transform: uppercase; }
+.stub-barcode { display: block; height: 30px; max-width: 220px; background: linear-gradient(90deg, currentColor 0.0% 0.8%, transparent 0.8% 2.0%, currentColor 2.0% 2.8%, transparent 2.8% 4.0%, currentColor 4.0% 4.8%, transparent 4.8% 6.0%, currentColor 6.0% 7.4%, transparent 7.4% 9.2%, currentColor 9.2% 10.6%, transparent 10.6% 11.8%, currentColor 11.8% 12.6%, transparent 12.6% 13.4%, currentColor 13.4% 14.2%, transparent 14.2% 15.4%, currentColor 15.4% 17.6%, transparent 17.6% 18.4%, currentColor 18.4% 19.2%, transparent 19.2% 20.4%, currentColor 20.4% 21.2%, transparent 21.2% 23.0%, currentColor 23.0% 24.4%, transparent 24.4% 25.2%, currentColor 25.2% 26.0%, transparent 26.0% 27.8%, currentColor 27.8% 28.6%, transparent 28.6% 29.8%, currentColor 29.8% 32.0%, transparent 32.0% 32.8%, currentColor 32.8% 34.2%, transparent 34.2% 36.0%, currentColor 36.0% 37.4%, transparent 37.4% 38.6%, currentColor 38.6% 40.8%, transparent 40.8% 42.6%, currentColor 42.6% 43.4%, transparent 43.4% 45.2%, currentColor 45.2% 46.6%, transparent 46.6% 47.4%, currentColor 47.4% 48.2%, transparent 48.2% 49.0%, currentColor 49.0% 49.8%, transparent 49.8% 50.6%, currentColor 50.6% 52.0%, transparent 52.0% 53.8%, currentColor 53.8% 54.6%, transparent 54.6% 55.4%, currentColor 55.4% 56.2%, transparent 56.2% 57.4%, currentColor 57.4% 59.6%, transparent 59.6% 60.4%, currentColor 60.4% 61.2%, transparent 61.2% 63.0%, currentColor 63.0% 63.8%, transparent 63.8% 65.6%, currentColor 65.6% 66.4%, transparent 66.4% 68.2%, currentColor 68.2% 69.0%, transparent 69.0% 69.8%, currentColor 69.8% 72.0%, transparent 72.0% 72.8%, currentColor 72.8% 75.0%, transparent 75.0% 76.2%, currentColor 76.2% 77.0%, transparent 77.0% 78.8%, currentColor 78.8% 80.2%, transparent 80.2% 82.0%, currentColor 82.0% 83.4%, transparent 83.4% 84.2%, currentColor 84.2% 86.4%, transparent 86.4% 87.6%, currentColor 87.6% 89.0%, transparent 89.0% 90.2%, currentColor 90.2% 92.4%, transparent 92.4% 93.6%, currentColor 93.6% 95.0%, transparent 95.0% 96.8%, currentColor 96.8% 97.6%, transparent 97.6% 99.4%, currentColor 99.4% 100.2%, transparent 100.2% 101.0%); opacity: .8; }
 .stub-cta { display: flex; align-items: center; gap: 10px; font: 800 18px/1.1 var(--display); text-transform: uppercase; letter-spacing: .1em; color: var(--foil-hi); }
 .stub-cta svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; animation: lp-nudge 1.6s 1.4s var(--ease-out) 3; }
 @keyframes lp-nudge { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(5px); } }
@@ -828,7 +838,13 @@ body.is-landing .page { max-width: none; padding: 0; }
 
 @media (max-width: 860px) {
   .ticket { grid-template-columns: minmax(0, 1fr); }
-  .ticket-face { border-radius: 22px 22px 0 0; -webkit-mask: none; mask: none; }
+  /* Phones: the perforation runs across, so the punched notches sit at its two ends. */
+  .ticket-face { border-radius: 22px 22px 0 0;
+    -webkit-mask: radial-gradient(circle at 0 100%, transparent 14px, #000 15px) left/51% 100% no-repeat, radial-gradient(circle at 100% 100%, transparent 14px, #000 15px) right/51% 100% no-repeat;
+            mask: radial-gradient(circle at 0 100%, transparent 14px, #000 15px) left/51% 100% no-repeat, radial-gradient(circle at 100% 100%, transparent 14px, #000 15px) right/51% 100% no-repeat; }
+  .ticket-stub { -webkit-mask: radial-gradient(circle at 0 0, transparent 14px, #000 15px) left/51% 100% no-repeat, radial-gradient(circle at 100% 0, transparent 14px, #000 15px) right/51% 100% no-repeat;
+                 mask: radial-gradient(circle at 0 0, transparent 14px, #000 15px) left/51% 100% no-repeat, radial-gradient(circle at 100% 0, transparent 14px, #000 15px) right/51% 100% no-repeat; }
+  .stub-print { display: none; }
   .ticket-face::after { border-radius: 12px 12px 0 0; border-right: 1.5px solid rgba(26,20,12,.28); border-bottom: 0; }
   .ticket-perf { height: 0; } .ticket-perf::before { top: -2px; left: 22px; right: 22px; bottom: auto; border-left: 0; border-top: 4px dotted var(--ink-0); }
   .ticket-hero .ticket-perf::before { animation-name: lp-punch-x; }
@@ -839,7 +855,6 @@ body.is-landing .page { max-width: none; padding: 0; }
   .stub-board { --tw: clamp(40px, 12vw, 54px); flex: none; }
   .ticket-stub { justify-content: space-between; gap: 16px; }
   .stub-cta { flex: none; width: 7em; }
-  .ticket-serial { top: 22px; right: 26px; }
   .roll-stage { grid-template-columns: 22px minmax(0, 1fr); }
   .roll-spine span { font-size: 0; }
   .roll-stack, .roll-spine { height: min(760px, 88svh); }
@@ -863,7 +878,10 @@ body.is-landing .page { max-width: none; padding: 0; }
   .ds-facts { gap: 16px; } .ds-facts dd { font-size: 17px; }
   .dr-scores { gap: 14px; }
   .dr-score b { font-size: clamp(34px, 9.5vw, 48px); }
-  .ticket-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
+  .ticket-fields { grid-template-columns: 1fr 1fr; }
+  .ticket-fields div, .ticket-fields div + div { padding: 10px 12px 9px 0; border-left: 0; }
+  .ticket-fields div:nth-child(even) { padding-left: 14px; border-left: 1px solid rgba(26,20,12,.26); }
+  .ticket-fields div:nth-child(n+3) { border-top: 1px solid rgba(26,20,12,.26); }
   .lp-hero { min-height: 0; padding: 8px 0 clamp(44px, 9svh, 72px); align-content: start; }
   .ticket-close { grid-template-columns: minmax(0, 1fr); }
   .close-stub { border-radius: 0 0 22px 22px; border: 1px solid var(--ink-4); border-top: 0; transform: rotate(-1deg) translate(4px, 6px); transform-origin: 0 0; }
@@ -874,15 +892,14 @@ body.is-landing .page { max-width: none; padding: 0; }
 }
 @media (max-width: 719.98px) {
   .ticket-face { padding: 30px 22px 46px; }
+  .ticket-head { margin-top: -6px; }
   .ticket-face h1 { max-width: none; padding-right: 0; }
   .lp-btn { font-size: 18px; letter-spacing: .1em; padding: 0 20px; }
-  .ticket-serial { top: auto; bottom: 24px; right: 26px; }
   .ticket-actions { display: grid; grid-template-columns: 1fr; }
   .ticket-actions .lp-btn { width: 100%; }
   .ticket-hook { margin: 14px 0 22px; }
   /* Phones: two printed fields are enough; "Gratis" is already said above. */
   .ticket-hero .ticket-fields { margin-top: 22px; }
-  .ticket-hero .ticket-fields > div:nth-child(n+3) { display: none; }
   .lp-sticky { display: block; position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); min-height: 64px;
     background: rgba(13,11,9,.92); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-top: 1px solid var(--ink-3);
     transform: translateY(110%); transition: transform .3s var(--ease-out); }

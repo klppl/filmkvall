@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"filmkvall/internal/config"
 )
@@ -224,6 +225,23 @@ func TestInviteReferrerPolicy(t *testing.T) {
 		}
 		if !strings.Contains(page, fmt.Sprintf(meta, tc.want)) || strings.Count(page, `name="referrer"`) != 1 {
 			t.Errorf("%s: meta referrer must be exactly %q", tc.path, tc.want)
+		}
+	}
+}
+
+func TestTicketDate(t *testing.T) {
+	cases := map[string]string{
+		"2026-11-30": "Mån 30 nov",
+		"2026-05-02": "Lör 2 maj",
+		"2027-01-03": "Sön 3 jan",
+	}
+	for in, want := range cases {
+		d, err := time.Parse("2006-01-02", in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ticketDate(d); got != want {
+			t.Errorf("ticketDate(%s) = %q, want %q", in, got, want)
 		}
 	}
 }

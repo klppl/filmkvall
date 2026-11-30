@@ -16,16 +16,16 @@
 <section class="lp-hero" aria-labelledby="lp-title">
   <div class="ticket ticket-hero">
     <div class="ticket-face">
+      <p class="ticket-head" aria-hidden="true"><span>Filmkväll · Biljett</span><span>Nº 0001</span></p>
       <h1 id="lp-title">Skrapa fram kvällens film</h1>
-      <p class="ticket-serial">Filmkväll · för två</p>
       <p class="ticket-hook">Ni gör varsin hemlig topplista. Filmkväll lägger ihop dem till ett skrapbräde. På filmkvällen skrapar ni en ruta, och ingen behöver bestämma.</p>
       <div class="ticket-actions">{{template "lp-cta" .}}</div>
       <p class="ticket-help">{{template "lp-help" .}}</p>
       <dl class="ticket-fields">
-        <div><dt>Gäller</dt><dd>två personer</dd></div>
-        <div><dt>Plats</dt><dd>soffan</dd></div>
-        <div><dt>Kostar</dt><dd>inget</dd></div>
-        <div><dt>Beslut</dt><dd>på sekunder</dd></div>
+        <div><dt>Film</dt><dd>Okänd</dd></div>
+        <div><dt>Datum</dt><dd>{{.TicketDate}}</dd></div>
+        <div><dt>Antal</dt><dd>2</dd></div>
+        <div><dt>Pris</dt><dd>0 kr</dd></div>
       </dl>
     </div>
     <div class="ticket-perf" aria-hidden="true"></div>
@@ -43,6 +43,7 @@
         <i class="lp-tile" data-icon="comedy" data-genre="Komedi"></i><i class="lp-tile" data-icon="thriller" data-genre="Thriller"></i><i class="lp-tile" data-icon="drama" data-genre="Drama"></i>
       </div>
       <span class="stub-cta">Se hur det funkar <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg></span>
+      <span class="stub-print" aria-hidden="true"><i class="stub-barcode"></i><span>Admit two · Nº 0001</span></span>
     </a>
   </div>
   <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs><linearGradient id="lp-foil" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8d6c33"/><stop offset=".22" stop-color="#e9cd86"/><stop offset=".34" stop-color="#f8e7b5"/><stop offset=".52" stop-color="#c9a254"/><stop offset=".7" stop-color="#f1d998"/><stop offset="1" stop-color="#9a7639"/></linearGradient></defs></svg>

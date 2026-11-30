@@ -5,6 +5,8 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
+	"time"
 
 	"filmkvall/internal/game"
 )
@@ -50,6 +52,7 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 		"Description": "Gör varsin hemlig topplista. Filmkväll lägger ihop dem till ett skrapbräde, och på filmkvällen skrapar ni fram filmen. Gratis, i webbläsaren.",
 		"BodyClass":   "is-landing", "Script": "landing",
 		"Signup": s.Cfg.Signup, "LoginURL": "/login",
+		"TicketDate": ticketDate(time.Now()),
 	}
 	if q := r.URL.Query(); q.Has("inbjudan") {
 		// The token is in this URL: never send it on as a referrer.
@@ -99,4 +102,14 @@ func (s *Server) handleLandingPoster(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "public, max-age=2592000, immutable")
 	http.ServeFile(w, r, p)
+}
+
+var (
+	svWeekdays   = [...]string{"Sön", "Mån", "Tis", "Ons", "Tor", "Fre", "Lör"}
+	ticketMonths = [...]string{"jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"}
+)
+
+// ticketDate prints a date the way a Swedish cinema ticket does: "Mån 30 nov".
+func ticketDate(t time.Time) string {
+	return svWeekdays[t.Weekday()] + " " + strconv.Itoa(t.Day()) + " " + ticketMonths[t.Month()-1]
 }
