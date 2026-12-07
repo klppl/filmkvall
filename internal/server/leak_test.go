@@ -528,7 +528,14 @@ func TestStrangersSeeNothingOfEachOther(t *testing.T) {
 		if code, body := doJSON(t, g.x, "POST", base+"/api/seen", map[string]any{"tmdb_id": film}); code != 200 {
 			t.Fatalf("seen: %d %s", code, body)
 		}
-		doJSON(t, g.x, "PUT", fmt.Sprintf("%s/api/seen/%d/rating", base, film), map[string]any{"score": 7})
+		rate := fmt.Sprintf("%s/api/seen/%d/rating", base, film)
+		doJSON(t, g.x, "PUT", rate, map[string]any{"score": 7})
+		if code, body := doJSON(t, g.x, "PUT", rate, map[string]any{"score": 7.5}); code != 200 || !strings.Contains(body, `"mine":7.5`) {
+			t.Fatalf("half point: %d %s", code, body)
+		}
+		if code, _ := doJSON(t, g.x, "PUT", rate, map[string]any{"score": 7.3}); code != 400 {
+			t.Fatalf("score 7.3: %d", code)
+		}
 	}
 	_, seenA := doJSON(t, a, "GET", base+"/api/seen", nil)
 	_, seenB := doJSON(t, b, "GET", base+"/api/seen", nil)

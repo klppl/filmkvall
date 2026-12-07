@@ -86,7 +86,7 @@ var (
 	ErrInPool      = &Error{409, "Den finns redan bland reserverna.", nil}
 	ErrOnBoard     = &Error{409, "Den finns redan på brädet.", nil}
 	ErrNotSeen     = &Error{409, "Markera filmen som sedd först.", nil}
-	ErrBadScore    = &Error{400, "Betyget ska vara 1–10.", nil}
+	ErrBadScore    = &Error{400, "Betyget ska vara 1–10 i halva steg.", nil}
 	ErrNotWatched  = &Error{409, "Bara filmer från brädet eller kvällens film kan markeras som sedda.", nil}
 )
 

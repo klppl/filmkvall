@@ -1,7 +1,7 @@
 // Watched films with private ratings, plus the swap log.
 (function () {
   "use strict";
-  const { api, h, toast, poster, mount, fmtDate } = window.FK;
+  const { api, h, toast, poster, mount, fmtDate, fmtScore, scoreRow } = window.FK;
 
   mount(async (app) => {
     let seen = await api("GET", "/api/seen");
@@ -20,19 +20,14 @@
         return;
       }
       list.replaceChildren(...seen.items.map((it) => {
-        const row = h("div.score-row", { role: "group", "aria-label": "Ditt betyg för " + it.title });
-        for (let i = 1; i <= 10; i++) {
-          const b = h("button.score", { type: "button", "aria-pressed": String(it.mine === i), "aria-label": "Betyg " + i }, String(i));
-          b.addEventListener("click", async () => {
-            try { seen = await api("PUT", "/api/seen/" + it.tmdb_id + "/rating", { score: i }); render(); }
-            catch (e) { toast(e.message, "error"); }
-          });
-          row.append(b);
-        }
+        const row = scoreRow(it.mine, "Ditt betyg för " + it.title + ", 1 till 10 i halva steg", async (score) => {
+          try { seen = await api("PUT", "/api/seen/" + it.tmdb_id + "/rating", { score }); render(); }
+          catch (e) { toast(e.message, "error"); }
+        });
         const scores = it.both
-          ? h("div.seen-scores", h("span.seen-score", h("b", String(it.mine)), "du"),
-            h("span.seen-score", h("b", String(it.theirs)), seen.other_name || "Filmkompis"),
-            h("span.seen-score", h("b", ((it.mine + it.theirs) / 2).toLocaleString("sv-SE")), "snitt"))
+          ? h("div.seen-scores", h("span.seen-score", h("b", fmtScore(it.mine)), "du"),
+            h("span.seen-score", h("b", fmtScore(it.theirs)), seen.other_name || "Filmkompis"),
+            h("span.seen-score", h("b", fmtScore((it.mine + it.theirs) / 2)), "snitt"))
           : h("p.muted", { style: "margin:8px 0 0;font-size:13px" }, it.mine ? (seen.other_name ? "Väntar på " + seen.other_name + "s betyg." : "Väntar på din filmkompis betyg.") : "Sätt ditt betyg – det är hemligt tills båda har betygsatt.");
         return h("article.seen-item", poster(it, "thumb"),
           h("div", h("h3.h3", it.title), h("p.muted", { style: "margin:2px 0 10px;font-size:13px" }, (it.year ? it.year + " · " : "") + "sedd " + fmtDate(it.seen_at)),

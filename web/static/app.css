@@ -385,6 +385,9 @@ button.pcard:hover img { outline: 2px solid var(--foil); outline-offset: 2px; }
 .score { appearance: none; cursor: pointer; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--ink-4); background: transparent; color: var(--cream); font: 800 18px/1 var(--display); }
 .score:hover { border-color: var(--foil); }
 .score[aria-pressed="true"] { background: var(--foil-grad); color: #241a0a; border-color: transparent; }
+.score-half { width: auto; min-width: 48px; padding: 0 12px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.score:disabled { cursor: default; opacity: .4; }
+.score:disabled:hover { border-color: var(--ink-4); }
 .seen-item { display: grid; grid-template-columns: 64px 1fr; gap: 14px; padding: 12px; border-radius: var(--r-l); background: var(--ink-1); border: 1px solid var(--ink-3); }
 .seen-item .thumb, .seen-item img { width: 64px; border-radius: var(--r-s); }
 .seen-scores { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }

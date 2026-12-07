@@ -136,9 +136,9 @@ type fullJSON struct {
 	TileID   string `json:"tile_id,omitempty"`
 	ChosenBy string `json:"chosen_by,omitempty"`
 	Seen     *struct {
-		Mine   int  `json:"mine"`
-		Theirs int  `json:"theirs"`
-		Both   bool `json:"both"`
+		Mine   float64 `json:"mine"`
+		Theirs float64 `json:"theirs"`
+		Both   bool    `json:"both"`
 	} `json:"seen"`
 	OtherName string `json:"other_name"`
 }
@@ -156,9 +156,9 @@ func (s *Server) full(ctx context.Context, u auth.User, bd game.Board, tmdbID in
 	}
 	if e, ok, err := s.Game.SeenStatus(ctx, game.BoardCircle(bd, u.ID), tmdbID); err == nil && ok {
 		f.Seen = &struct {
-			Mine   int  `json:"mine"`
-			Theirs int  `json:"theirs"`
-			Both   bool `json:"both"`
+			Mine   float64 `json:"mine"`
+			Theirs float64 `json:"theirs"`
+			Both   bool    `json:"both"`
 		}{e.Mine, e.Theirs, e.Both}
 	}
 	return f, nil
@@ -355,10 +355,10 @@ func (s *Server) handleSeen(w http.ResponseWriter, r *http.Request) {
 	}
 	type entry struct {
 		movieCard
-		SeenAt string `json:"seen_at"`
-		Mine   int    `json:"mine"`
-		Theirs int    `json:"theirs"`
-		Both   bool   `json:"both"`
+		SeenAt string  `json:"seen_at"`
+		Mine   float64 `json:"mine"`
+		Theirs float64 `json:"theirs"`
+		Both   bool    `json:"both"`
 	}
 	out := []entry{}
 	for _, e := range list {
@@ -388,7 +388,7 @@ func (s *Server) handleSeenAdd(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleRate(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
 	var b struct {
-		Score int `json:"score"`
+		Score float64 `json:"score"`
 	}
 	if err := decode(r, &b); err != nil {
 		apiError(w, http.StatusBadRequest, "Ogiltigt betyg.")

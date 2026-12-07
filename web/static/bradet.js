@@ -1,7 +1,7 @@
 // Skrapbrädet: hidden tiles (10–100, 50 by default), scratch-to-reveal, detail sheet, swap.
 (function () {
   "use strict";
-  const { api, bapi, page, h, svg, ICON, toast, haptic, reducedMotion, sheet, poster, sub, mount, fmtDate } = window.FK;
+  const { api, bapi, page, h, svg, ICON, toast, haptic, reducedMotion, sheet, poster, sub, mount, fmtDate, fmtScore, scoreRow } = window.FK;
 
   mount(async (app) => {
     const boardName = app.dataset.boardName || "";
@@ -274,24 +274,19 @@
         return sec;
       }
       sec.append(h("p.muted", { style: "margin:0 0 10px;font-size:14px" }, "Ditt betyg, hemligt tills båda har satt sitt:"));
-      const row = h("div.score-row", { role: "group", "aria-label": "Ditt betyg 1 till 10" });
-      for (let i = 1; i <= 10; i++) {
-        const b = h("button.score", { type: "button", "aria-pressed": String(f.seen.mine === i), "aria-label": "Betyg " + i }, String(i));
-        b.addEventListener("click", async () => {
-          try {
-            const r = await api("PUT", "/api/seen/" + f.tmdb_id + "/rating", { score: i });
-            const me = r.items.find((x) => x.tmdb_id === f.tmdb_id);
-            if (me) f.seen = { mine: me.mine, theirs: me.theirs, both: me.both };
-            haptic(8);
-            renderDetail(s, f, ctx);
-          } catch (e) { toast(e.message, "error"); }
-        });
-        row.append(b);
-      }
+      const row = scoreRow(f.seen.mine, "Ditt betyg 1 till 10, i halva steg", async (score) => {
+        try {
+          const r = await api("PUT", "/api/seen/" + f.tmdb_id + "/rating", { score });
+          const me = r.items.find((x) => x.tmdb_id === f.tmdb_id);
+          if (me) f.seen = { mine: me.mine, theirs: me.theirs, both: me.both };
+          haptic(8);
+          renderDetail(s, f, ctx);
+        } catch (e) { toast(e.message, "error"); }
+      });
       sec.append(row);
       if (f.seen.both) {
-        sec.append(h("div.seen-scores", h("span.seen-score", h("b", String(f.seen.mine)), "du"),
-          h("span.seen-score", h("b", String(f.seen.theirs)), f.other_name || "Filmkompis")));
+        sec.append(h("div.seen-scores", h("span.seen-score", h("b", fmtScore(f.seen.mine)), "du"),
+          h("span.seen-score", h("b", fmtScore(f.seen.theirs)), f.other_name || "Filmkompis")));
       } else if (f.seen.mine) {
         sec.append(h("p.muted", { style: "margin:10px 0 0;font-size:14px" }, (f.other_name ? "Väntar på " + f.other_name + "s betyg." : "Väntar på din filmkompis betyg.")));
       }

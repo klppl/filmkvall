@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"database/sql"
+	"math"
 	"strings"
 )
 
@@ -51,8 +52,8 @@ func (s *Service) MarkSeen(ctx context.Context, uid, tmdbID int64) error {
 }
 
 // Rate stores the user's private score for a film seen in their circle.
-func (s *Service) Rate(ctx context.Context, uid, tmdbID int64, score int) error {
-	if score < 1 || score > 10 {
+func (s *Service) Rate(ctx context.Context, uid, tmdbID int64, score float64) error {
+	if !ValidScore(score) {
 		return ErrBadScore
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
@@ -74,13 +75,19 @@ func (s *Service) Rate(ctx context.Context, uid, tmdbID int64, score int) error 
 	})
 }
 
+// ValidScore reports whether score is 1 to 10 in steps of 0.5.
+func ValidScore(score float64) bool {
+	return score >= 1 && score <= 10 && score*2 == math.Trunc(score*2)
+}
+
 // SeenEntry is one watched film from the caller's point of view. Theirs is
-// only set when both have rated (with several partners, their average).
+// only set when both have rated (with several partners, their average rounded
+// to the nearest half point).
 type SeenEntry struct {
 	TMDBID int64
 	SeenAt string
-	Mine   int
-	Theirs int
+	Mine   float64
+	Theirs float64
 	Both   bool
 }
 
@@ -103,7 +110,7 @@ func (s *Service) seenRows(ctx context.Context, circle []int64, filter string, e
 	args = append(args, extra...)
 	rows, err := s.DB.QueryContext(ctx, `SELECT s.tmdb_id, MIN(s.seen_at),
 			COALESCE((SELECT score FROM film_ratings WHERE tmdb_id = s.tmdb_id AND user_id = ?), 0),
-			COALESCE((SELECT CAST(ROUND(AVG(score)) AS INTEGER) FROM film_ratings
+			COALESCE((SELECT ROUND(AVG(score) * 2) / 2.0 FROM film_ratings
 				WHERE tmdb_id = s.tmdb_id AND user_id IN `+in+` AND user_id <> ?), 0)
 		FROM seen s WHERE s.user_id IN `+in+filter+`
 		GROUP BY s.tmdb_id ORDER BY MIN(s.seen_at) DESC, MAX(s.rowid) DESC`, args...)

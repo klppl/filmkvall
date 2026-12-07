@@ -200,6 +200,30 @@
     return d.toLocaleDateString("sv-SE", { day: "numeric", month: "short", year: "numeric" });
   }
 
+  // Ratings are 1 to 10 in half points; shown with a decimal comma ("8,5").
+  function fmtScore(n) {
+    return Number(n).toLocaleString("sv-SE", { maximumFractionDigits: 1 });
+  }
+
+  // The 1–10 buttons plus a "+½" toggle that adds half a point to the chosen
+  // number (not past 10). pick(score) sends the new score.
+  function scoreRow(mine, label, pick) {
+    const whole = Math.floor(mine), half = mine - whole === 0.5;
+    const row = h("div.score-row", { role: "group", "aria-label": label });
+    for (let i = 1; i <= 10; i++) {
+      const b = h("button.score", { type: "button", "aria-pressed": String(whole === i), "aria-label": "Betyg " + i }, String(i));
+      b.addEventListener("click", () => pick(i));
+      row.append(b);
+    }
+    const hb = h("button.score.score-half", { type: "button", "aria-pressed": String(half),
+      "aria-label": half ? "Ta bort halva poängen, betyg " + fmtScore(whole) : "Lägg till en halv poäng" + (whole ? ", betyg " + fmtScore(whole + 0.5) : ""),
+      title: "Halv poäng" }, "+½");
+    if (!whole || whole === 10) hb.disabled = true;
+    hb.addEventListener("click", () => pick(half ? whole : whole + 0.5));
+    row.append(hb);
+    return row;
+  }
+
   function mount(fn) {
     const app = document.getElementById("app");
     if (!app) return;
@@ -208,5 +232,5 @@
     }).finally(() => app.removeAttribute("aria-busy"));
   }
 
-  window.FK = { api, bapi, page, h, svg, ICON, toast, haptic, reducedMotion, sheet, confirmSheet, poster, sub, searchBox, fmtDate, mount };
+  window.FK = { api, bapi, page, h, svg, ICON, toast, haptic, reducedMotion, sheet, confirmSheet, poster, sub, searchBox, fmtDate, fmtScore, scoreRow, mount };
 })();

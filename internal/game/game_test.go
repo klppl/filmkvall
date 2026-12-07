@@ -592,8 +592,16 @@ func TestSeenRatingsPrivateUntilBoth(t *testing.T) {
 	if err := f.s.MarkSeen(f.ctx, f.b, film); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.Rate(f.ctx, f.a, film, 11); !errors.Is(err, ErrBadScore) {
-		t.Fatal("score range")
+	for _, bad := range []float64{11, 0.5, 10.5, 8.3, 0} {
+		if err := f.s.Rate(f.ctx, f.a, film, bad); !errors.Is(err, ErrBadScore) {
+			t.Fatalf("score %v accepted: %v", bad, err)
+		}
+	}
+	if err := f.s.Rate(f.ctx, f.a, film, 8.5); err != nil {
+		t.Fatalf("half point rejected: %v", err)
+	}
+	if ea, _, _ := f.s.SeenStatus(f.ctx, []int64{f.a, f.b}, film); ea.Mine != 8.5 {
+		t.Fatalf("half point not stored: %+v", ea)
 	}
 	f.s.Rate(f.ctx, f.a, film, 8)
 	eb, _, _ := f.s.SeenStatus(f.ctx, []int64{f.b, f.a}, film)
