@@ -129,7 +129,8 @@ func (s *Server) handleReveal(w http.ResponseWriter, r *http.Request) {
 	}
 	c := card(m)
 	writeJSON(w, http.StatusOK, map[string]any{"tile_id": r.PathValue("id"), "film": c,
-		"poster_large": movies.PosterURL("w780", m.PosterPath)})
+		"poster_large":    movies.PosterURL("w780", m.PosterPath),
+		"rejected_before": s.Game.RejectedBefore(r.Context(), boardFrom(r.Context()).ID, film)})
 }
 
 type fullJSON struct {
@@ -142,6 +143,9 @@ type fullJSON struct {
 		Both   bool    `json:"both"`
 	} `json:"seen"`
 	OtherName string `json:"other_name"`
+	// RejectedBefore: the film was already swapped out or mixed back once on
+	// this board, so it cannot be rejected again.
+	RejectedBefore bool `json:"rejected_before,omitempty"`
 }
 
 // full is a film's detail sheet on a board. Ratings and "valdes av" only
@@ -151,7 +155,7 @@ func (s *Server) full(ctx context.Context, u auth.User, bd game.Board, tmdbID in
 	if err != nil {
 		return fullJSON{}, err
 	}
-	f := fullJSON{movieDetail: detail(m), OtherName: bd.PartnerName()}
+	f := fullJSON{movieDetail: detail(m), OtherName: bd.PartnerName(), RejectedBefore: s.Game.RejectedBefore(ctx, bd.ID, tmdbID)}
 	if s.Game.Setting(ctx, u.ID, settingChosenBy, true) {
 		f.ChosenBy = chosenByText(game.ChosenBy(ctx, s.DB, bd.ID, tmdbID), u, bd)
 	}

@@ -552,8 +552,22 @@ func TestSwapFlow(t *testing.T) {
 	if _, err := f.s.Reveal(f.ctx, f.bd, f.a, newX); err != nil {
 		t.Fatal(err)
 	}
+	// ...but it cannot be rejected a second time, neither way.
+	if _, err := f.s.Swap(f.ctx, f.bd, f.a, newX, 0); !errors.Is(err, ErrRejectedOnce) {
+		t.Fatalf("second swap of X: %v", err)
+	}
+	if _, err := f.s.Remix(f.ctx, f.bd, f.a, newX); !errors.Is(err, ErrRejectedOnce) {
+		t.Fatalf("remix of X after swap: %v", err)
+	}
+	if !f.s.RejectedBefore(f.ctx, f.bd, x) {
+		t.Fatal("X should be marked as rejected")
+	}
 	// Random bubblare + errors.
-	if _, err := f.s.Swap(f.ctx, f.bd, f.a, newX, 0); err != nil {
+	other, _ := f.s.RandomHidden(f.ctx, f.bd)
+	if _, err := f.s.Reveal(f.ctx, f.bd, f.a, other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Swap(f.ctx, f.bd, f.a, other, 0); err != nil {
 		t.Fatalf("random swap: %v", err)
 	}
 	hidden, _ := f.s.RandomHidden(f.ctx, f.bd)
@@ -615,6 +629,19 @@ func TestRemix(t *testing.T) {
 	}
 	if _, err := f.s.Remix(f.ctx, f.bd, f.a, newX); !errors.Is(err, ErrNotRevealed) {
 		t.Fatalf("remix hidden: %v", err)
+	}
+	// X turns up again: it stays, and the swap is refused just the same.
+	if _, err := f.s.Reveal(f.ctx, f.bd, f.a, newX); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Remix(f.ctx, f.bd, f.a, newX); !errors.Is(err, ErrRejectedOnce) {
+		t.Fatalf("second remix of X: %v", err)
+	}
+	if _, err := f.s.Swap(f.ctx, f.bd, f.a, newX, 0); !errors.Is(err, ErrRejectedOnce) {
+		t.Fatalf("swap of remixed X: %v", err)
+	}
+	if tn, _, _ := f.s.Tonight(f.ctx, f.bd); tn.TMDBID != x {
+		t.Fatalf("refused rejection must leave X tonight, got %+v", tn)
 	}
 	// With every other tile scratched there is nothing new to draw.
 	for {

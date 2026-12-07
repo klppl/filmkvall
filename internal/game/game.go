@@ -66,29 +66,30 @@ func errorf(base *Error, format string, args ...any) *Error {
 }
 
 var (
-	ErrLocked      = &Error{409, "Listan är låst.", nil}
-	ErrDuplicate   = &Error{409, "Filmen finns redan i din lista.", nil}
-	ErrListFull    = &Error{409, "Listan är full.", nil}
-	ErrTooFew      = &Error{409, "Du behöver fler filmer för att låsa listan.", nil}
-	ErrQuota       = &Error{409, "Din huvudlista uppfyller inte brädets genrekrav.", nil}
-	ErrGenre       = &Error{409, "Passar inte brädets tema.", nil}
-	ErrBadOrder    = &Error{400, "Ordningen stämmer inte med listan. Ladda om sidan.", nil}
-	ErrWrongPhase  = &Error{409, "Det går inte just nu.", nil}
-	ErrInPot       = &Error{409, "Den finns redan i potten.", nil}
-	ErrOwnDup      = &Error{409, "Du har redan föreslagit den filmen.", nil}
-	ErrSubmitted   = &Error{409, "Du har redan skickat in dina förslag.", nil}
-	ErrIncomplete  = &Error{409, "Fyll alla platser först.", nil}
-	ErrNoSlot      = &Error{404, "Platsen finns inte.", nil}
-	ErrNotFound    = &Error{404, "Hittades inte.", nil}
-	ErrHidden      = &Error{403, "Rutan är inte skrapad än.", nil}
-	ErrNotRevealed = &Error{409, "Rutan måste vara skrapad först.", nil}
-	ErrPoolEmpty   = &Error{409, "Det finns inga reserver.", nil}
-	ErrNoHidden    = &Error{409, "Det finns inga fler rutor att skrapa.", nil}
-	ErrInPool      = &Error{409, "Den finns redan bland reserverna.", nil}
-	ErrOnBoard     = &Error{409, "Den finns redan på brädet.", nil}
-	ErrNotSeen     = &Error{409, "Markera filmen som sedd först.", nil}
-	ErrBadScore    = &Error{400, "Betyget ska vara 1–10 i halva steg.", nil}
-	ErrNotWatched  = &Error{409, "Bara filmer från brädet eller kvällens film kan markeras som sedda.", nil}
+	ErrLocked       = &Error{409, "Listan är låst.", nil}
+	ErrDuplicate    = &Error{409, "Filmen finns redan i din lista.", nil}
+	ErrListFull     = &Error{409, "Listan är full.", nil}
+	ErrTooFew       = &Error{409, "Du behöver fler filmer för att låsa listan.", nil}
+	ErrQuota        = &Error{409, "Din huvudlista uppfyller inte brädets genrekrav.", nil}
+	ErrGenre        = &Error{409, "Passar inte brädets tema.", nil}
+	ErrBadOrder     = &Error{400, "Ordningen stämmer inte med listan. Ladda om sidan.", nil}
+	ErrWrongPhase   = &Error{409, "Det går inte just nu.", nil}
+	ErrInPot        = &Error{409, "Den finns redan i potten.", nil}
+	ErrOwnDup       = &Error{409, "Du har redan föreslagit den filmen.", nil}
+	ErrSubmitted    = &Error{409, "Du har redan skickat in dina förslag.", nil}
+	ErrIncomplete   = &Error{409, "Fyll alla platser först.", nil}
+	ErrNoSlot       = &Error{404, "Platsen finns inte.", nil}
+	ErrNotFound     = &Error{404, "Hittades inte.", nil}
+	ErrHidden       = &Error{403, "Rutan är inte skrapad än.", nil}
+	ErrNotRevealed  = &Error{409, "Rutan måste vara skrapad först.", nil}
+	ErrPoolEmpty    = &Error{409, "Det finns inga reserver.", nil}
+	ErrNoHidden     = &Error{409, "Det finns inga fler rutor att skrapa.", nil}
+	ErrRejectedOnce = &Error{409, "Den här filmen har redan bytts ut en gång. Nu blir det den.", nil}
+	ErrInPool       = &Error{409, "Den finns redan bland reserverna.", nil}
+	ErrOnBoard      = &Error{409, "Den finns redan på brädet.", nil}
+	ErrNotSeen      = &Error{409, "Markera filmen som sedd först.", nil}
+	ErrBadScore     = &Error{400, "Betyget ska vara 1–10 i halva steg.", nil}
+	ErrNotWatched   = &Error{409, "Bara filmer från brädet eller kvällens film kan markeras som sedda.", nil}
 )
 
 // Service implements the rules on top of SQLite.

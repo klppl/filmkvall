@@ -219,6 +219,9 @@ func (s *Service) Swap(ctx context.Context, board, uid int64, tile string, y int
 		if !revealed {
 			return ErrNotRevealed
 		}
+		if err := markRejected(ctx, tx, board, x); err != nil {
+			return err
+		}
 		pool, err := int64s(ctx, tx, `SELECT tmdb_id FROM bubblare WHERE board_id = ? ORDER BY added_at, rowid`, board)
 		if err != nil {
 			return err
@@ -283,6 +286,9 @@ func (s *Service) Remix(ctx context.Context, board, uid int64, tile string) (str
 		if !revealed {
 			return ErrNotRevealed
 		}
+		if err := markRejected(ctx, tx, board, x); err != nil {
+			return err
+		}
 		if more, err := exists(ctx, tx, `SELECT 1 FROM board_tiles WHERE board_id = ? AND revealed_at IS NULL`, board); err != nil || !more {
 			if err != nil {
 				return err
@@ -306,6 +312,28 @@ func (s *Service) Remix(ctx context.Context, board, uid int64, tile string) (str
 		return nil
 	})
 	return next, err
+}
+
+// markRejected records that x was rejected on board, or refuses with
+// ErrRejectedOnce if it already was: a film can only be rejected once.
+func markRejected(ctx context.Context, tx *sql.Tx, board, x int64) error {
+	res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO board_rejects(board_id, tmdb_id) VALUES (?, ?)`, board, x)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		if err != nil {
+			return err
+		}
+		return ErrRejectedOnce
+	}
+	return nil
+}
+
+// RejectedBefore reports whether film was already rejected once on board.
+func (s *Service) RejectedBefore(ctx context.Context, board, film int64) bool {
+	ok, err := exists(ctx, s.DB, `SELECT 1 FROM board_rejects WHERE board_id = ? AND tmdb_id = ?`, board, film)
+	return err == nil && ok
 }
 
 func (s *Service) reshuffleHidden(ctx context.Context, tx *sql.Tx, board, x int64, xPos int) error {

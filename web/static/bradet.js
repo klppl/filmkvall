@@ -159,7 +159,7 @@
         after.append(
           h("p.muted", { style: "margin:0;text-align:center" }, sub(r.film)),
           h("button.btn", { type: "button", onclick: () => { s.close(); openDetail({ tile: tile.id }); } }, "Visa detaljer"),
-          rejectActions(s, r.film, tile.id));
+          rejectActions(s, { ...r.film, rejected_before: r.rejected_before }, tile.id));
       }
 
       // Both routes end the same scratcher, so strokes and haptics stop and
@@ -293,6 +293,10 @@
 
     // ---- Inte sugen: byt till en reserv, or mix it back and draw again ----
     function rejectActions(s, f, tileId) {
+      if (f.rejected_before) {
+        return h("div.detail-actions", h("p.muted", { style: "margin:0;font-size:13px;text-align:center" },
+          "Den här har redan bytts ut en gång. Nu blir det den."));
+      }
       const remixBtn = h("button.btn-ghost", { type: "button" }, svg(ICON.dice, "dice"), "Blanda tillbaka, slumpa ny");
       remixBtn.addEventListener("click", () => remix(s, remixBtn, tileId));
       return h("div.detail-actions",
