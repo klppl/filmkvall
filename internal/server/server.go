@@ -137,6 +137,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", s.handleRoot)
 	auth("GET /brader", s.handleBoards)
 	auth("POST /brader", s.handleBoardCreate)
+	auth("DELETE /api/b/{board}", s.handleBoardDelete)
 	auth("GET /sedda", s.page("sedda"))
 	auth("GET /installningar", s.handleSettingsPage)
 	// Old single-board URLs lead to the same page on the current board.

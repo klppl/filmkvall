@@ -70,6 +70,9 @@
     {{if eq .Phase "board"}}
     <a class="btn-quiet board-card-extra" href="/b/{{.ID}}/avstamning">Visa lottningen</a>
     {{end}}
+    {{if .CanDelete}}
+    <button type="button" class="btn-quiet board-card-extra board-card-delete" data-delete-board="{{.ID}}" data-name="{{.Name}}">Radera bräde</button>
+    {{end}}
   </article>
   {{else}}
   <div class="empty">Inga bräden än. Ge ditt första ett namn ovan.</div>

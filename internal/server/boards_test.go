@@ -187,3 +187,62 @@ func TestAppVocabulary(t *testing.T) {
 		}
 	}
 }
+
+func TestDeleteBoardEndpoint(t *testing.T) {
+	ts := newTestServer(t)
+	a := login(t, ts, "1")
+	b := login(t, ts, "2")
+	c := login(t, ts, "kim")
+	id := createBoard(t, a, ts.URL, "Skräckveckan", b)
+	keep := createBoard(t, b, ts.URL, "Bs bräde", a)
+	del := fmt.Sprintf("%s/api/b/%d", ts.URL, id)
+
+	// Only the creator sees the button.
+	_, body := get(t, a, ts.URL+"/brader")
+	if !strings.Contains(body, fmt.Sprintf(`data-delete-board="%d"`, id)) || strings.Contains(body, fmt.Sprintf(`data-delete-board="%d"`, keep)) {
+		t.Fatal("A should see Radera bräde on A's board only")
+	}
+	_, body = get(t, b, ts.URL+"/brader")
+	if strings.Contains(body, fmt.Sprintf(`data-delete-board="%d"`, id)) {
+		t.Fatal("the partner must not see Radera bräde")
+	}
+
+	if code, body := doJSON(t, b, "DELETE", del, nil); code != http.StatusForbidden || !strings.Contains(body, "Bara den som skapade") {
+		t.Fatalf("partner delete: %d %s", code, body)
+	}
+	if code, _ := doJSON(t, c, "DELETE", del, nil); code != http.StatusNotFound {
+		t.Fatalf("non-member delete: %d", code)
+	}
+	if code, _ := doJSON(t, a, "DELETE", ts.URL+"/api/b/9999", nil); code != http.StatusNotFound {
+		t.Fatalf("unknown board: %d", code)
+	}
+	if code, _ := doJSON(t, a, "DELETE", ts.URL+"/api/b/abc", nil); code != http.StatusNotFound {
+		t.Fatalf("bad id: %d", code)
+	}
+	req, _ := http.NewRequest("DELETE", del, nil)
+	req.Header.Set("Origin", "https://evil.example")
+	if r, err := a.Do(req); err != nil || r.StatusCode != http.StatusForbidden {
+		t.Fatalf("cross-origin delete: %v %v", r, err)
+	} else {
+		r.Body.Close()
+	}
+	if code, _ := doJSON(t, client(t), "DELETE", del, nil); code != http.StatusUnauthorized {
+		t.Fatalf("logged-out delete: %d", code)
+	}
+
+	if code, body := doJSON(t, a, "DELETE", del, nil); code != http.StatusOK {
+		t.Fatalf("creator delete: %d %s", code, body)
+	}
+	for _, u := range []*http.Client{a, b} {
+		if r, _ := get(t, u, fmt.Sprintf("%s/b/%d/samla", ts.URL, id)); r.StatusCode != http.StatusNotFound {
+			t.Fatalf("deleted board page: %d", r.StatusCode)
+		}
+		_, body := get(t, u, ts.URL+"/brader")
+		if strings.Contains(body, "Skräckveckan") || !strings.Contains(body, "Bs bräde") {
+			t.Fatal("/brader should list only the remaining board")
+		}
+	}
+	if code, _ := doJSON(t, a, "DELETE", del, nil); code != http.StatusNotFound {
+		t.Fatalf("second delete: %d", code)
+	}
+}

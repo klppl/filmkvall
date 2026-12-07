@@ -472,6 +472,8 @@ svg.dice path:nth-child(2) { stroke-width: 3; }
 .board-card-meta { margin: 0; font-size: 13.5px; }
 .board-card-extra { position: relative; z-index: 1; justify-self: start; padding: 0; }
 .board-card.is-done .h3 a { color: var(--cream-2); }
+.board-card-delete { color: #f1a48f; }
+.board-card-delete:hover { color: #ffc2b2; }
 
 /* ---------- admin ---------- */
 .admin-stats, .admin-rankings { display: grid; gap: 12px; }

@@ -22,6 +22,7 @@ var (
 	ErrBadQuota   = &Error{400, "Ett genrekrav ska vara minst 1 och bara anges en gång per genre.", nil}
 	ErrQuotaSum   = &Error{400, "Genrekraven får tillsammans vara högst lika många som huvudlistan.", nil}
 	ErrQuotaGenre = &Error{400, "Genrekrav kan bara gälla genrer som brädet är låst till.", nil}
+	ErrNotCreator = &Error{403, "Bara den som skapade brädet kan radera det.", nil}
 )
 
 // Quota is a minimum number of films of a genre in each person's main list.
@@ -419,6 +420,27 @@ func (s *Service) CreateBoard(ctx context.Context, uid int64, name string, rules
 		return nil
 	})
 	return id, err
+}
+
+// DeleteBoard removes a board and, through ON DELETE CASCADE, everything on
+// it: members, invite, lists, pot, reconciliation, draws, tiles, reserves and
+// history. Only the creator may do it. Anyone who is not a member gets
+// ErrNotFound, like an unknown board; the partner gets ErrNotCreator.
+func (s *Service) DeleteBoard(ctx context.Context, uid, board int64) error {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := requireMember(ctx, tx, board, uid); err != nil {
+			return err
+		}
+		var creator sql.NullInt64
+		if err := tx.QueryRowContext(ctx, `SELECT created_by FROM boards WHERE id = ?`, board).Scan(&creator); err != nil {
+			return err
+		}
+		if !creator.Valid || creator.Int64 != uid {
+			return ErrNotCreator
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM boards WHERE id = ?`, board)
+		return err
+	})
 }
 
 // QuotaStatus is one quota measured against the caller's own main list.

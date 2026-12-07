@@ -130,7 +130,8 @@ type boardCard struct {
 	Partner  string `json:"partner,omitempty"` // display name, once joined
 	// PartnerUser is the partner's username: only shown to board members.
 	PartnerUser string      `json:"-"`
-	Invite      *inviteView `json:"-"` // creator only, never in the API
+	Invite      *inviteView `json:"-"`          // creator only, never in the API
+	CanDelete   bool        `json:"can_delete"` // the caller created the board
 }
 
 var svMonths = [...]string{"jan.", "feb.", "mars", "apr.", "maj", "juni", "juli", "aug.", "sep.", "okt.", "nov.", "dec."}
@@ -154,7 +155,8 @@ func (s *Server) boardCards(r *http.Request, uid int64, withInvite bool) ([]boar
 	for _, b := range list {
 		c := boardCard{ID: b.ID, Name: b.Name, Phase: string(b.Phase), Status: b.Status(), Revealed: b.Revealed,
 			Total: b.Total, Locked: b.Locked, Done: b.Done(), Created: b.CreatedAt, Date: svDate(b.CreatedAt),
-			Size: b.Size, Rules: b.RulesText(), Waiting: b.Waiting(), Partner: b.PartnerName()}
+			Size: b.Size, Rules: b.RulesText(), Waiting: b.Waiting(), Partner: b.PartnerName(),
+			CanDelete: b.CreatedBy == uid}
 		if b.Partner != nil {
 			c.PartnerUser = b.Partner.Username
 		}
@@ -273,7 +275,7 @@ func (s *Server) renderBoards(w http.ResponseWriter, r *http.Request, status int
 		return
 	}
 	s.render(w, status, "brader", map[string]any{"User": u, "Active": "brader", "Title": pageTitles["brader"],
-		"BodyClass": "page-brader", "Boards": cards, "Error": msg, "Form": form, "InviteJS": true})
+		"BodyClass": "page-brader", "Boards": cards, "Error": msg, "Form": form, "InviteJS": true, "Script": "brader"})
 }
 
 func (s *Server) handleBoards(w http.ResponseWriter, r *http.Request) {
@@ -312,4 +314,20 @@ func (s *Server) handleAPIBoards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"boards": cards})
+}
+
+// handleBoardDelete deletes a board for its creator: 403 for the partner,
+// 404 for anyone else and for an unknown board.
+func (s *Server) handleBoardDelete(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	id, err := strconv.ParseInt(r.PathValue("board"), 10, 64)
+	if err != nil || id <= 0 {
+		notFound(w, r)
+		return
+	}
+	if err := s.Game.DeleteBoard(r.Context(), u.ID, id); err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

@@ -451,3 +451,89 @@ func TestBoardStatus(t *testing.T) {
 		t.Fatalf("fallback current: %+v", cur)
 	}
 }
+
+// boardTables lists every table with a board_id column.
+func boardTables(t *testing.T, f *fixture) []string {
+	t.Helper()
+	rows, err := f.s.DB.Query(`SELECT m.name FROM sqlite_master m, pragma_table_info(m.name) p
+		WHERE m.type = 'table' AND p.name = 'board_id' ORDER BY m.name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+func TestDeleteBoard(t *testing.T) {
+	f := boardFixture(t) // board phase: lists, pot, draws, tiles
+	other := f.pair(t, f.a, "Andra", Rules{Genres: []int{27}, Quotas: []Quota{{27, 1}}})
+	f.fillOn(t, other, f.a, 201)
+	tile, _ := f.s.RandomHidden(f.ctx, f.bd)
+	if _, err := f.s.Reveal(f.ctx, f.bd, f.a, tile); err != nil {
+		t.Fatal(err)
+	}
+	tables := boardTables(t, f)
+	for _, tb := range []string{"board_members", "board_invites", "list_items", "pot", "recon_slots", "draws", "board_tiles"} {
+		if f.count(t, `SELECT COUNT(*) FROM `+tb+` WHERE board_id = ?`, f.bd) == 0 {
+			t.Fatalf("fixture has no %s rows; the cascade check would prove nothing", tb)
+		}
+	}
+	var stranger int64
+	if err := f.s.DB.QueryRow(`INSERT INTO users(username, name) VALUES ('kim', 'Kim') RETURNING id`).Scan(&stranger); err != nil {
+		t.Fatal(err)
+	}
+
+	// The partner may not; a stranger and an unknown board look the same.
+	if err := f.s.DeleteBoard(f.ctx, f.b, f.bd); !errors.Is(err, ErrNotCreator) {
+		t.Fatalf("partner delete: %v", err)
+	}
+	if err := f.s.DeleteBoard(f.ctx, stranger, f.bd); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("stranger delete: %v", err)
+	}
+	if err := f.s.DeleteBoard(f.ctx, f.a, 9999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown board: %v", err)
+	}
+	if _, err := f.s.BoardFor(f.ctx, f.bd, f.a); err != nil {
+		t.Fatalf("refused deletes must leave the board: %v", err)
+	}
+
+	// The creator may, and every row of the board goes with it.
+	if err := f.s.DeleteBoard(f.ctx, f.a, f.bd); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(t, `SELECT COUNT(*) FROM boards WHERE id = ?`, f.bd); n != 0 {
+		t.Fatal("board row left")
+	}
+	for _, tb := range tables {
+		if n := f.count(t, `SELECT COUNT(*) FROM `+tb+` WHERE board_id = ?`, f.bd); n != 0 {
+			t.Errorf("%s: %d rows left for the deleted board", tb, n)
+		}
+	}
+	if _, err := f.s.BoardFor(f.ctx, f.bd, f.a); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted board still found: %v", err)
+	}
+	if err := f.s.DeleteBoard(f.ctx, f.a, f.bd); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second delete: %v", err)
+	}
+
+	// The other board is untouched.
+	b2, err := f.s.BoardFor(f.ctx, other, f.b)
+	if err != nil || b2.Members != 2 || len(b2.Genres) != 1 || len(b2.Quotas) != 1 {
+		t.Fatalf("other board: %+v %v", b2, err)
+	}
+	if l, _ := f.s.List(f.ctx, other, f.a); len(l) != 1 {
+		t.Fatalf("other board's list: %v", l)
+	}
+	list, _ := f.s.Boards(f.ctx, f.a)
+	if len(list) != 1 || list[0].ID != other {
+		t.Fatalf("boards after delete: %+v", list)
+	}
+}
