@@ -353,6 +353,38 @@ func TestAPINeverLeaksOtherListOrHiddenTiles(t *testing.T) {
 	}
 	hiddenB.sweep(a, base, boards)
 	hiddenA.sweep(b, base, boards)
+
+	// Remix: a hidden tile can't be remixed; a revealed one is covered again
+	// and the answer names only the next tile, never a film.
+	_, body = doJSON(t, a, "POST", b1+"/board/random", nil)
+	var pick struct {
+		TileID string `json:"tile_id"`
+	}
+	json.Unmarshal([]byte(body), &pick)
+	secondTile = pick.TileID
+	if code, _ := doJSON(t, a, "POST", b1+"/board/tiles/"+secondTile+"/remix", nil); code != http.StatusConflict {
+		t.Fatal("remix of hidden tile must fail")
+	}
+	if code, body := doJSON(t, a, "POST", b1+"/board/tiles/"+secondTile+"/reveal", nil); code != 200 {
+		t.Fatalf("reveal: %d %s", code, body)
+	}
+	code, body = doJSON(t, a, "POST", b1+"/board/tiles/"+secondTile+"/remix", nil)
+	if code != 200 {
+		t.Fatalf("remix: %d %s", code, body)
+	}
+	var rm struct {
+		TileID string `json:"tile_id"`
+	}
+	json.Unmarshal([]byte(body), &rm)
+	if rm.TileID == "" || strings.Contains(body, "title") || strings.Contains(body, "tmdb") {
+		t.Fatalf("remix answer: %s", body)
+	}
+	_, raw = doJSON(t, b, "GET", b1+"/board", nil)
+	if !strings.Contains(raw, rm.TileID) || strings.Contains(raw, secondTile) {
+		t.Fatal("board after remix: next tile must be on it and the old id gone")
+	}
+	hiddenA.check("/api/board after remix", raw)
+	hiddenB.check("/api/board after remix", raw)
 }
 
 func TestAdminOnlyRanksFinishedBoards(t *testing.T) {

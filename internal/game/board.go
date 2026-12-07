@@ -257,6 +257,57 @@ func (s *Service) Swap(ctx context.Context, board, uid int64, tile string, y int
 	return y, nil
 }
 
+// Remix rejects the revealed film X on tile without picking a reserve: X is
+// covered again, all hidden tiles are reshuffled (as in Swap), and a random
+// hidden tile with another film is returned for the caller to scratch. X stops
+// being tonight's film; the new tile becomes it when it is revealed.
+func (s *Service) Remix(ctx context.Context, board, uid int64, tile string) (string, error) {
+	var next string
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := requireMember(ctx, tx, board, uid); err != nil {
+			return err
+		}
+		if err := s.requireBoard(ctx, tx, board); err != nil {
+			return err
+		}
+		var x int64
+		var revealed bool
+		var xPos int
+		err := tx.QueryRowContext(ctx, `SELECT tmdb_id, position, revealed_at IS NOT NULL FROM board_tiles WHERE board_id = ? AND id = ?`, board, tile).Scan(&x, &xPos, &revealed)
+		if err == sql.ErrNoRows {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if !revealed {
+			return ErrNotRevealed
+		}
+		if more, err := exists(ctx, tx, `SELECT 1 FROM board_tiles WHERE board_id = ? AND revealed_at IS NULL`, board); err != nil || !more {
+			if err != nil {
+				return err
+			}
+			return ErrNoHidden
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE board_tiles SET revealed_at = NULL, revealed_by = NULL WHERE board_id = ? AND id = ?`, board, tile); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tonight WHERE id = (SELECT MAX(id) FROM tonight WHERE board_id = ?) AND tmdb_id = ?`, board, x); err != nil {
+			return err
+		}
+		if err := s.reshuffleHidden(ctx, tx, board, x, xPos); err != nil {
+			return err
+		}
+		ids, err := strs(ctx, tx, `SELECT id FROM board_tiles WHERE board_id = ? AND revealed_at IS NULL AND tmdb_id <> ? ORDER BY position`, board, x)
+		if err != nil {
+			return err
+		}
+		next = ids[s.Rand.Intn(len(ids))]
+		return nil
+	})
+	return next, err
+}
+
 func (s *Service) reshuffleHidden(ctx context.Context, tx *sql.Tx, board, x int64, xPos int) error {
 	rows, err := tx.QueryContext(ctx, `SELECT position, tmdb_id FROM board_tiles WHERE board_id = ? AND revealed_at IS NULL ORDER BY position`, board)
 	if err != nil {

@@ -18,7 +18,7 @@
     const tonightBox = h("div");
     const counter = h("span");
     const slumpa = h("button.btn", { type: "button" }, svg(ICON.dice, "dice"), "Slumpa");
-    slumpa.addEventListener("click", randomPick);
+    slumpa.addEventListener("click", () => randomPick());
     const toggle = h("input", { type: "checkbox", checked: board.show_chosen_by });
     toggle.addEventListener("change", async () => {
       try { await api("PUT", "/api/settings", { show_chosen_by: toggle.checked }); }
@@ -75,12 +75,13 @@
     }
 
     // ---- Slumpa: sweep across hidden tiles, land on the server's pick ----
-    async function randomPick() {
+    // pickedId skips the draw when the server already picked (after a remix).
+    async function randomPick(pickedId) {
       if (busy) return;
       busy = true;
       slumpa.disabled = true;
       try {
-        const { tile_id } = await api("POST", bapi("/board/random"));
+        const tile_id = pickedId || (await api("POST", bapi("/board/random"))).tile_id;
         const tile = board.tiles.find((t) => t.id === tile_id);
         const els = [...grid.querySelectorAll(".tile.is-hidden")];
         const target = grid.querySelector('[data-id="' + tile_id + '"]');
@@ -157,7 +158,8 @@
         hint.replaceWith(h("h2.scratch-reveal-title", r.film.title));
         after.append(
           h("p.muted", { style: "margin:0;text-align:center" }, sub(r.film)),
-          h("button.btn", { type: "button", onclick: () => { s.close(); openDetail({ tile: tile.id }); } }, "Visa detaljer"));
+          h("button.btn", { type: "button", onclick: () => { s.close(); openDetail({ tile: tile.id }); } }, "Visa detaljer"),
+          rejectActions(s, r.film, tile.id));
       }
 
       // Both routes end the same scratcher, so strokes and haptics stop and
@@ -233,11 +235,7 @@
       kids.push(h("section.detail-section", links));
       kids.forEach((k) => k && k.querySelectorAll && k.querySelectorAll("a.btn-ghost svg").forEach((x) => x.setAttribute("style", "width:18px;height:18px;fill:currentColor")));
       kids.push(seenSection(s, f, ctx));
-      if (ctx.tile && !f.seen) {
-        kids.push(h("div.detail-actions",
-          h("button.btn-ghost", { type: "button", onclick: () => swapFlow(s, f, ctx.tile) }, svg(ICON.swap), "Byt ut"),
-          h("p.muted", { style: "margin:0;font-size:13px;text-align:center" }, "Inte sugen? Filmen göms i en ny ruta och en reserv tar dess plats ikväll.")));
-      }
+      if (ctx.tile && !f.seen) kids.push(rejectActions(s, f, ctx.tile));
       s.body.replaceChildren(...kids.filter(Boolean));
     }
 
@@ -291,6 +289,27 @@
         sec.append(h("p.muted", { style: "margin:10px 0 0;font-size:14px" }, (f.other_name ? "Väntar på " + f.other_name + "s betyg." : "Väntar på din filmkompis betyg.")));
       }
       return sec;
+    }
+
+    // ---- Inte sugen: byt till en reserv, or mix it back and draw again ----
+    function rejectActions(s, f, tileId) {
+      const remixBtn = h("button.btn-ghost", { type: "button" }, svg(ICON.dice, "dice"), "Blanda tillbaka, slumpa ny");
+      remixBtn.addEventListener("click", () => remix(s, remixBtn, tileId));
+      return h("div.detail-actions",
+        h("button.btn-ghost", { type: "button", onclick: () => swapFlow(s, f, tileId) }, svg(ICON.swap), "Byt till en reserv"),
+        remixBtn,
+        h("p.muted", { style: "margin:0;font-size:13px;text-align:center" },
+          "Inte sugen? Filmen göms i en ny ruta. Ta en reserv ikväll, eller slumpa fram en ny ruta att skrapa."));
+    }
+
+    async function remix(s, btn, tileId) {
+      btn.disabled = true;
+      let next;
+      try { next = (await api("POST", bapi("/board/tiles/" + tileId + "/remix"))).tile_id; }
+      catch (e) { toast(e.message, "error"); btn.disabled = false; return; }
+      s.close();
+      try { await reload(); } catch (e) { toast(e.message, "error"); return; }
+      randomPick(next);
     }
 
     // ---- Byt ut ----

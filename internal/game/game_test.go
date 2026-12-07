@@ -575,6 +575,60 @@ func TestSwapEmptyPool(t *testing.T) {
 	}
 }
 
+func TestRemix(t *testing.T) {
+	f := boardFixture(t)
+	xTile, _ := f.s.RandomHidden(f.ctx, f.bd)
+	x, _ := f.s.Reveal(f.ctx, f.bd, f.a, xTile)
+	_, xPos := tileOf(t, f, x)
+	poolBefore, _ := f.s.Pool(f.ctx, f.bd)
+
+	next, err := f.s.Remix(f.ctx, f.bd, f.b, xTile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newX, newPos := tileOf(t, f, x)
+	if newX == xTile || newPos == xPos {
+		t.Fatal("X must be hidden again on a new tile")
+	}
+	if n := f.count(t, `SELECT COUNT(*) FROM board_tiles WHERE revealed_at IS NOT NULL`); n != 0 {
+		t.Fatalf("%d tiles still revealed", n)
+	}
+	if next == newX {
+		t.Fatal("remix must offer a different film")
+	}
+	if _, err := f.s.RevealedFilm(f.ctx, f.bd, next); !errors.Is(err, ErrHidden) {
+		t.Fatalf("next tile must still be hidden: %v", err)
+	}
+	if _, ok, _ := f.s.Tonight(f.ctx, f.bd); ok {
+		t.Fatal("rejected X must not stay tonight's film")
+	}
+	poolAfter, _ := f.s.Pool(f.ctx, f.bd)
+	if len(poolAfter) != len(poolBefore) {
+		t.Fatal("remix must not touch the reserves")
+	}
+	y, err := f.s.Reveal(f.ctx, f.bd, f.b, next)
+	if err != nil || y == x {
+		t.Fatalf("reveal next: %v", err)
+	}
+	if tn, _, _ := f.s.Tonight(f.ctx, f.bd); tn.TMDBID != y {
+		t.Fatalf("tonight %+v", tn)
+	}
+	if _, err := f.s.Remix(f.ctx, f.bd, f.a, newX); !errors.Is(err, ErrNotRevealed) {
+		t.Fatalf("remix hidden: %v", err)
+	}
+	// With every other tile scratched there is nothing new to draw.
+	for {
+		id, err := f.s.RandomHidden(f.ctx, f.bd)
+		if err != nil {
+			break
+		}
+		f.s.Reveal(f.ctx, f.bd, f.a, id)
+	}
+	if _, err := f.s.Remix(f.ctx, f.bd, f.a, next); !errors.Is(err, ErrNoHidden) {
+		t.Fatalf("want ErrNoHidden, got %v", err)
+	}
+}
+
 var _ = sql.ErrNoRows
 
 func TestSeenRatingsPrivateUntilBoth(t *testing.T) {

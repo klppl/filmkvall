@@ -83,6 +83,7 @@ var (
 	ErrHidden      = &Error{403, "Rutan är inte skrapad än.", nil}
 	ErrNotRevealed = &Error{409, "Rutan måste vara skrapad först.", nil}
 	ErrPoolEmpty   = &Error{409, "Det finns inga reserver.", nil}
+	ErrNoHidden    = &Error{409, "Det finns inga fler rutor att skrapa.", nil}
 	ErrInPool      = &Error{409, "Den finns redan bland reserverna.", nil}
 	ErrOnBoard     = &Error{409, "Den finns redan på brädet.", nil}
 	ErrNotSeen     = &Error{409, "Markera filmen som sedd först.", nil}

@@ -17,6 +17,7 @@ func (s *Server) boardRoutes(auth, b func(string, http.HandlerFunc)) {
 	b("POST /api/b/{board}/board/tiles/{id}/reveal", s.handleReveal)
 	b("GET /api/b/{board}/board/tiles/{id}", s.handleTile)
 	b("POST /api/b/{board}/board/tiles/{id}/swap", s.handleSwap)
+	b("POST /api/b/{board}/board/tiles/{id}/remix", s.handleRemix)
 	b("GET /api/b/{board}/tonight", s.handleTonight)
 	b("GET /api/b/{board}/pool", s.handlePool)
 	b("POST /api/b/{board}/pool", s.handlePoolAdd)
@@ -218,6 +219,18 @@ func (s *Server) handleSwap(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tonight": f})
+}
+
+// handleRemix covers the revealed film again, reshuffles the hidden tiles and
+// returns a new hidden tile to scratch.
+func (s *Server) handleRemix(w http.ResponseWriter, r *http.Request) {
+	u, _ := UserFrom(r.Context())
+	id, err := s.Game.Remix(r.Context(), boardFrom(r.Context()).ID, u.ID, r.PathValue("id"))
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"tile_id": id})
 }
 
 func (s *Server) handleTonight(w http.ResponseWriter, r *http.Request) {
