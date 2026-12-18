@@ -295,6 +295,16 @@ func TestAPINeverLeaksOtherListOrHiddenTiles(t *testing.T) {
 		t.Fatal("board HTML must not contain film data")
 	}
 
+	// The reserves are hidden too: the pool gives a count, never films.
+	if code, body := doJSON(t, a, "GET", b1+"/pool", nil); code != 200 || !strings.Contains(body, `"count"`) ||
+		strings.Contains(body, "tmdb_id") || strings.Contains(body, "title") || strings.Contains(body, "poster") {
+		t.Fatalf("pool must only give a count: %d %s", code, body)
+	}
+	_, html = doJSON(t, a, "GET", fmt.Sprintf("%s/b/%d/bubblare", base, id1), nil)
+	if strings.Contains(html, "tmdb") || strings.Contains(html, "/img/") {
+		t.Fatal("reserves HTML must not contain film data")
+	}
+
 	// Fetching a hidden tile's film is refused.
 	if code, body := doJSON(t, a, "GET", b1+"/board/tiles/"+secondTile, nil); code != http.StatusForbidden {
 		t.Fatalf("hidden tile detail: %d %s", code, body)

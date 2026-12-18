@@ -119,7 +119,10 @@
     }
 
     // ---- Scratch card ----
-    function openScratch(tile) {
+    // o.reveal fetches what is under the foil ({film, poster_large}) and
+    // o.after builds what shows once it is off; both default to a board tile.
+    function openScratch(tile, o = {}) {
+      const reveal = o.reveal || (() => api("POST", bapi("/board/tiles/" + tile.id + "/reveal")));
       let revealed = null;   // {film, poster_large}
       let revealing = null;  // promise
       let done = false;
@@ -131,7 +134,7 @@
       const hint = h("p.scratch-hint", "Skrapa med fingret eller musen.");
       const after = h("div", { style: "display:grid;gap:10px;width:100%" });
       const all = h("button.btn-quiet", { type: "button" }, "Skrapa fram allt direkt");
-      const s = sheet({ cls: "scratch", label: "Skrapa ruta " + tile.n, onClose: () => {
+      const s = sheet({ cls: "scratch", label: o.label || "Skrapa ruta " + tile.n, onClose: () => {
         closed = true;
         if (scratcher) scratcher.stop();
         if (revealed) reload(); // a reveal still in flight reloads when it lands
@@ -140,7 +143,7 @@
 
       function startReveal() {
         if (!revealing) {
-          revealing = api("POST", bapi("/board/tiles/" + tile.id + "/reveal")).then((r) => {
+          revealing = reveal().then((r) => {
             revealed = r;
             if (closed) reload();
             img.src = r.poster_large || r.film.poster || "";
@@ -164,10 +167,10 @@
         haptic([30, 60, 90]);
         all.remove();
         hint.replaceWith(h("h2.scratch-reveal-title", r.film.title));
-        after.append(
+        after.append(...(o.after ? o.after(s, r) : [
           h("p.muted", { style: "margin:0;text-align:center" }, sub(r.film)),
           h("button.btn", { type: "button", onclick: () => { s.close(); openDetail({ tile: tile.id }); } }, "Visa detaljer"),
-          rejectActions(s, { ...r.film, rejected_before: r.rejected_before }, tile.id));
+          rejectActions(s, { ...r.film, rejected_before: r.rejected_before }, tile.id)]));
       }
 
       // Both routes end the same scratcher, so strokes and haptics stop and
@@ -324,65 +327,44 @@
       randomPick(next);
     }
 
-    // ---- Byt ut ----
+    // ---- Byt ut: the reserves are hidden, so one is scratched forward ----
     async function swapFlow(s, f, tileId) {
       s.body.replaceChildren(h("div.spinner"));
-      let pool;
-      try { pool = (await api("GET", bapi("/pool"))).items; }
+      let count;
+      try { count = (await api("GET", bapi("/pool"))).count; }
       catch (e) { s.body.replaceChildren(h("p.alert", e.message)); return; }
-      let chosen = null;
-      const go = h("button.btn", { type: "button", disabled: true }, "Byt till vald reserv");
-      const rnd = h("button.btn-ghost", { type: "button" }, svg(ICON.dice, "dice"), "Slumpa reserv");
-      const cards = pool.map((c) => {
-        const b = h("button.pcard", { type: "button", "aria-pressed": "false" }, poster(c), h("span.pcard-title", c.title), h("span.pcard-sub", c.year || ""));
-        b.addEventListener("click", () => {
-          chosen = c;
-          cards.forEach((x) => { x.classList.remove("is-chosen"); x.setAttribute("aria-pressed", "false"); });
-          b.classList.add("is-chosen");
-          b.setAttribute("aria-pressed", "true");
-          go.disabled = false;
-          go.textContent = "Byt till ”" + c.title + "”";
-        });
-        return b;
-      });
-      const doSwap = async (id) => {
-        go.disabled = rnd.disabled = true;
-        try {
-          const r = await api("POST", bapi("/board/tiles/" + tileId + "/swap"), id ? { tmdb_id: id } : {});
-          haptic([20, 40, 80]);
-          showTonight(s, r.tonight);
-          reload();
-        } catch (e) {
-          toast(e.message, "error");
-          go.disabled = !chosen; rnd.disabled = false;
-        }
-      };
-      go.addEventListener("click", () => chosen && doSwap(chosen.tmdb_id));
-      rnd.addEventListener("click", () => doSwap(0));
       const kids = [h("h2.h2.sheet-title", "Byt ut ”" + f.title + "”"),
-        h("p.overview", "”" + f.title + "” göms i en ny ruta på brädet och kan dyka upp en annan kväll. Välj en reserv som blir kvällens film.")];
-      if (!pool.length) {
+        h("p.overview", "”" + f.title + "” göms i en ny ruta på brädet och kan dyka upp en annan kväll. "
+          + "En av reserverna lottas fram och blir kvällens film. Ni ser vilken först när ni skrapar.")];
+      if (!count) {
         kids.push(h("div.note", { style: "margin-top:16px" }, "Det finns inga reserver. ", h("a", { href: page("bubblare") }, "Lägg till några först.")));
       } else {
-        kids.push(h("div.detail-actions", rnd), h("h3.h3", { style: "margin:22px 0 12px" }, "Eller välj själva"),
-          h("div.grid-cards", cards), h("div.detail-actions", go));
+        kids.push(h("div.detail-actions",
+          h("button.btn", { type: "button", onclick: () => { s.close(); scratchReserve(tileId); } }, svg(ICON.dice, "dice"), "Skrapa fram en reserv"),
+          h("p.muted", { style: "margin:0;font-size:13px;text-align:center" }, count === 1 ? "1 dold reserv" : count + " dolda reserver")));
       }
       kids.push(h("button.btn-quiet", { type: "button", style: "margin-top:14px", onclick: () => openDetailInto(s, tileId) }, "← Tillbaka"));
       s.body.replaceChildren(...kids);
     }
 
+    // The swap happens when scratching starts: closing the card before that
+    // changes nothing.
+    function scratchReserve(tileId) {
+      openScratch({ icon: "film", n: "R" }, {
+        label: "Skrapa fram en reserv",
+        reveal: async () => {
+          const t = (await api("POST", bapi("/board/tiles/" + tileId + "/swap"))).tonight;
+          return { film: t, poster_large: t.poster_large };
+        },
+        after: (s, r) => [
+          h("p.muted", { style: "margin:0;text-align:center" }, "Kvällens film · " + sub(r.film)),
+          h("button.btn", { type: "button", onclick: () => { s.close(); openDetail({ tonight: true }); } }, "Visa detaljer")],
+      });
+    }
+
     async function openDetailInto(s, tileId) {
       try { renderDetail(s, await api("GET", bapi("/board/tiles/" + tileId)), { tile: tileId }); }
       catch (e) { s.close(); }
-    }
-
-    function showTonight(s, f) {
-      s.body.replaceChildren(
-        h("div.scratch-wrap",
-          h("div.scratch-card.is-done", f.poster_large ? h("img", { src: f.poster_large, alt: "" }) : null),
-          h("h2.scratch-reveal-title", f.title),
-          h("p.muted", { style: "margin:0;text-align:center" }, "Kvällens film · " + sub(f)),
-          h("button.btn", { type: "button", style: "width:100%", onclick: () => { s.close(); openDetail({ tonight: true }); } }, "Visa detaljer")));
     }
 
     function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }

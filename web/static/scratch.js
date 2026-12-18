@@ -54,7 +54,7 @@
     ctx.textBaseline = "top";
     ctx.textAlign = "left";
     if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
-    ctx.fillText(String(n).padStart(2, "0"), 24 * dpr, 22 * dpr);
+    ctx.fillText(typeof n === "number" ? String(n).padStart(2, "0") : String(n), 24 * dpr, 22 * dpr);
     ctx.font = "700 " + 15 * dpr + 'px "Big Shoulders", sans-serif';
     ctx.textAlign = "center";
     if ("letterSpacing" in ctx) ctx.letterSpacing = 4 * dpr + "px";

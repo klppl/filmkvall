@@ -200,19 +200,12 @@ func (s *Server) handleTile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, f)
 }
 
+// handleSwap swaps the revealed film for a random reserve. The reserves are
+// hidden, so nobody can pick one: the client scratches the drawn one forward.
 func (s *Server) handleSwap(w http.ResponseWriter, r *http.Request) {
 	u, _ := UserFrom(r.Context())
-	var b struct {
-		TMDBID int64 `json:"tmdb_id"`
-	}
-	if r.ContentLength != 0 {
-		if err := decode(r, &b); err != nil {
-			apiError(w, http.StatusBadRequest, "Ogiltig förfrågan.")
-			return
-		}
-	}
 	bd := boardFrom(r.Context())
-	y, err := s.Game.Swap(r.Context(), bd.ID, u.ID, r.PathValue("id"), b.TMDBID)
+	y, err := s.Game.Swap(r.Context(), bd.ID, u.ID, r.PathValue("id"), 0)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -260,18 +253,15 @@ func (s *Server) handleTonight(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"tonight": f, "source": t.Source, "at": t.At})
 }
 
+// handlePool gives only how many reserves there are: which films they are
+// stays hidden until one is scratched forward in a swap.
 func (s *Server) handlePool(w http.ResponseWriter, r *http.Request) {
 	ids, err := s.Game.Pool(r.Context(), boardFrom(r.Context()).ID)
 	if err != nil {
 		handleErr(w, err)
 		return
 	}
-	cs, err := s.cards(r.Context(), ids)
-	if err != nil {
-		handleErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": cs})
+	writeJSON(w, http.StatusOK, map[string]any{"count": len(ids)})
 }
 
 func (s *Server) handlePoolAdd(w http.ResponseWriter, r *http.Request) {
