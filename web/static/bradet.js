@@ -62,8 +62,16 @@
       t.seen ? h("span.tile-seen", { title: "Sedd" }, svg(ICON.check)) : null);
     }
 
+    // A film drawn from the board keeps its tile, so its detail sheet can still
+    // offer "Inte sugen" after the scratch sheet is closed.
+    function tonightTile(t) {
+      if (t.source !== "board") return undefined;
+      const tile = board.tiles.find((x) => x.revealed && x.film && x.film.tmdb_id === t.tmdb_id);
+      return tile && tile.id;
+    }
+
     function tonightCard(t) {
-      return h("button.tonight", { type: "button", onclick: () => openDetail({ tonight: true }) },
+      return h("button.tonight", { type: "button", onclick: () => openDetail({ tonight: true, tile: tonightTile(t) }) },
         poster(t, "thumb"),
         h("div", h("div.tonight-title", t.title),
           h("div.tonight-sub", "Kvällens film · " + (t.year ? t.year + " · " : "") + (t.source === "bubblare" ? "från reserverna" : "från brädet") + " · " + fmtDate(t.at))));
